@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>DEV SQUAD — AI Office Simulation</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07091a;--accent:#00f5a0;--accent2:#00d4ff;--accent3:#ff6b9d;--accent4:#ffd93d;--gold:#f5c842;--text:#e0f0ff;--panel:rgba(7,9,26,0.93)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Share Tech Mono',monospace;cursor:crosshair}
+#world{position:fixed;inset:0;overflow:hidden}
+#office-canvas{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none}
+/* dragging cursor */
+body.dragging{cursor:grabbing!important}
+body.dragging *{cursor:grabbing!important}
+/* NAV HINT */
+#nav-hint{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);z-index:100;font-family:'Press Start 2P',monospace;font-size:6px;color:rgba(224,240,255,.35);background:rgba(7,9,26,.7);border:1px solid rgba(255,255,255,.08);padding:6px 12px;border-radius:20px;pointer-events:none;white-space:nowrap;animation:hintFade 6s forwards}
+@keyframes hintFade{0%{opacity:0}10%{opacity:1}70%{opacity:1}100%{opacity:0}}
+/* NOTIFICATION POPUPS */
+#notif-container{position:fixed;top:76px;left:16px;z-index:120;display:flex;flex-direction:column;gap:6px;pointer-events:none;width:220px}
+.notif{font-family:'Press Start 2P',monospace;font-size:5.5px;color:var(--accent);background:rgba(7,9,26,.92);border:1px solid rgba(0,245,160,.3);border-radius:4px;padding:8px 10px;line-height:1.8;animation:notifIn .3s ease,notifOut .4s ease 3.6s forwards;pointer-events:none}
+@keyframes notifIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
+@keyframes notifOut{to{opacity:0;transform:translateX(-12px)}}
+/* ZOOM INDICATOR */
+#zoom-indicator{position:fixed;bottom:110px;right:16px;z-index:100;font-family:'Press Start 2P',monospace;font-size:6px;color:rgba(0,212,255,.5);background:rgba(7,9,26,.8);border:1px solid rgba(0,212,255,.15);padding:5px 8px;border-radius:3px;transition:opacity .4s;opacity:0}
+#zoom-indicator.show{opacity:1}
+/* MINIMAP */
+#minimap{position:fixed;bottom:155px;right:16px;z-index:100;width:110px;height:68px;background:rgba(7,9,26,.88);border:1px solid rgba(0,245,160,.22);border-radius:4px;overflow:hidden;box-shadow:0 0 16px rgba(0,0,0,.5);cursor:pointer;transition:border-color .2s}
+#minimap:hover{border-color:rgba(0,245,160,.5)}
+#minimap canvas{width:100%;height:100%}
+#minimap-label{font-family:'Press Start 2P',monospace;font-size:4.5px;color:rgba(0,245,160,.4);position:absolute;top:3px;left:4px;pointer-events:none}
+/* EXPLORE HINT badge */
+#explore-hint{position:fixed;bottom:232px;right:16px;z-index:100;font-family:'Press Start 2P',monospace;font-size:5px;color:rgba(0,212,255,.35);line-height:1.8;text-align:right;pointer-events:none;transition:opacity .5s}
+#explore-hint.hidden{opacity:0}
+@media(max-width:600px){#minimap{display:none}#zoom-indicator{display:none}#explore-hint{display:none}}
+#scanlines{position:fixed;inset:0;z-index:40;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.06) 2px,rgba(0,0,0,.06) 4px)}
+/* NAV */
+#nav{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:2px;background:rgba(7,9,26,.88);border:1px solid rgba(0,245,160,.28);border-radius:6px;padding:7px 10px;backdrop-filter:blur(14px);box-shadow:0 0 30px rgba(0,245,160,.09),inset 0 1px 0 rgba(255,255,255,.04);transition:all .3s}
+#nav a{font-family:'Press Start 2P',monospace;font-size:6.5px;color:rgba(224,240,255,.55);text-decoration:none;padding:7px 9px;transition:all .25s;cursor:pointer;border-radius:3px;letter-spacing:.4px;white-space:nowrap;position:relative;overflow:hidden}
+#nav a::before{content:'';position:absolute;inset:0;background:rgba(0,245,160,.07);transform:scaleX(0);transform-origin:left;transition:transform .2s}
+#nav a:hover::before,#nav a.active::before{transform:scaleX(1)}
+#nav a:hover,#nav a.active{color:var(--accent);text-shadow:0 0 10px var(--accent)}
+.nav-divider{width:1px;height:20px;background:rgba(255,255,255,.08);margin:0 4px;flex-shrink:0}
+#lang-btn{font-family:'Press Start 2P',monospace;font-size:6px;background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.25);color:var(--accent2);padding:6px 10px;border-radius:3px;cursor:pointer;transition:all .2s;white-space:nowrap}
+#lang-btn:hover{background:rgba(0,212,255,.18);border-color:var(--accent2);box-shadow:0 0 10px rgba(0,212,255,.2)}
+#nav-toggle{display:none;position:fixed;top:16px;right:16px;z-index:110;font-family:'Press Start 2P',monospace;font-size:8px;background:rgba(7,9,26,.9);border:1px solid rgba(0,245,160,.3);color:var(--accent);padding:10px 12px;border-radius:5px;cursor:pointer;backdrop-filter:blur(10px)}
+/* LOGO */
+#logo{position:fixed;top:16px;left:16px;z-index:100;font-family:'Press Start 2P',monospace;font-size:11px;color:var(--accent);letter-spacing:2px;line-height:1.7;text-shadow:0 0 18px var(--accent),0 0 50px rgba(0,245,160,.25)}
+#logo span{display:block;font-size:5.5px;color:rgba(0,245,160,.45);letter-spacing:3px;margin-top:2px}
+/* CLOCK */
+#clock{position:fixed;top:16px;right:16px;z-index:100;font-family:'Press Start 2P',monospace;font-size:9px;color:var(--accent2);background:var(--panel);border:1px solid rgba(0,212,255,.22);border-radius:5px;padding:8px 12px;text-align:center;text-shadow:0 0 8px var(--accent2);backdrop-filter:blur(12px);line-height:1.9}
+#clock .ds{font-size:5.5px;color:rgba(0,212,255,.5)}
+/* ACTIVITY */
+#activity-panel{position:fixed;bottom:16px;left:16px;width:270px;background:var(--panel);border:1px solid rgba(0,245,160,.22);border-radius:5px;padding:13px;z-index:100;backdrop-filter:blur(12px);box-shadow:0 0 24px rgba(0,245,160,.06)}
+#activity-panel h3{font-family:'Press Start 2P',monospace;font-size:6.5px;color:var(--accent);margin-bottom:10px;letter-spacing:1px;text-shadow:0 0 6px var(--accent)}
+#activity-feed{display:flex;flex-direction:column;gap:3px;max-height:130px;overflow:hidden}
+.feed-item{font-size:10.5px;color:rgba(224,240,255,.68);padding:3px 6px;border-left:2px solid rgba(0,245,160,.28);animation:feedIn .4s ease;line-height:1.5}
+.feed-item .dot{display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:5px;vertical-align:middle}
+@keyframes feedIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+/* BUTTONS */
+#mission-btn{position:fixed;bottom:16px;right:16px;z-index:100;font-family:'Press Start 2P',monospace;font-size:7.5px;background:linear-gradient(135deg,#00f5a0,#00d4ff);color:#07091a;border:none;padding:12px 15px;border-radius:5px;cursor:pointer;letter-spacing:.5px;box-shadow:0 0 22px rgba(0,245,160,.38);transition:all .2s;animation:glowpulse 2s infinite}
+#mission-btn:hover{transform:scale(1.05);box-shadow:0 0 35px rgba(0,245,160,.65)}
+@keyframes glowpulse{0%,100%{box-shadow:0 0 22px rgba(0,245,160,.38)}50%{box-shadow:0 0 38px rgba(0,245,160,.7)}}
+#sound-btn{position:fixed;bottom:16px;right:178px;z-index:100;font-family:'Press Start 2P',monospace;font-size:7px;background:var(--panel);color:rgba(224,240,255,.4);border:1px solid rgba(224,240,255,.12);padding:10px 11px;border-radius:5px;cursor:pointer;backdrop-filter:blur(10px);transition:all .2s}
+#sound-btn:hover,#sound-btn.on{color:var(--accent4);border-color:rgba(255,217,61,.35)}
+/* TOOLTIP */
+#tooltip{position:fixed;z-index:150;font-family:'Press Start 2P',monospace;font-size:6px;background:rgba(7,9,26,.92);border:1px solid rgba(0,245,160,.4);color:var(--accent);padding:5px 8px;border-radius:3px;pointer-events:none;opacity:0;transition:opacity .15s;text-shadow:0 0 6px var(--accent)}
+#tooltip.visible{opacity:1}
+/* EMP CARD — mobile-safe */
+#emp-card{
+  position:fixed;z-index:200;
+  background:var(--panel);
+  border:1px solid rgba(0,245,160,.35);
+  border-radius:10px;
+  padding:20px;
+  /* fixed desktop width, but never wider than 90vw */
+  width:256px;
+  max-width:90vw;
+  /* cap height and allow scroll if content overflows */
+  max-height:70vh;
+  overflow-y:auto;
+  /* smooth scroll on iOS */
+  -webkit-overflow-scrolling:touch;
+  pointer-events:none;
+  opacity:0;
+  transform:scale(.88) translateY(10px);
+  transition:opacity .26s cubic-bezier(.34,1.56,.64,1),
+             transform .26s cubic-bezier(.34,1.56,.64,1),
+             left .18s ease, top .18s ease;
+  backdrop-filter:blur(18px);
+  box-shadow:0 0 50px rgba(0,0,0,.65),0 0 22px rgba(0,245,160,.12);
+  /* prevent card from being positioned off-screen at all */
+  box-sizing:border-box;
+}
+#emp-card.visible{opacity:1;transform:scale(1) translateY(0);pointer-events:auto}
+/* scrollbar inside card: thin + styled */
+#emp-card::-webkit-scrollbar{width:3px}
+#emp-card::-webkit-scrollbar-track{background:rgba(0,245,160,.04)}
+#emp-card::-webkit-scrollbar-thumb{background:rgba(0,245,160,.3);border-radius:2px}
+.card-header{display:flex;align-items:center;gap:13px;margin-bottom:13px;padding-bottom:11px;border-bottom:1px solid rgba(0,245,160,.12)}
+.card-avatar{width:42px;height:42px;flex-shrink:0;image-rendering:pixelated;border-radius:4px;box-shadow:0 0 10px rgba(0,245,160,.2)}
+.card-name{font-family:'Press Start 2P',monospace;font-size:8.5px;color:var(--accent);text-shadow:0 0 8px var(--accent);line-height:1.6;word-break:break-word}
+.card-role{font-size:10px;color:var(--accent2);margin-top:3px}
+.card-desc{font-size:10.5px;color:rgba(224,240,255,.78);line-height:1.65;margin-top:8px}
+/* close button — larger touch target on mobile */
+.card-close{
+  position:sticky;
+  float:right;
+  top:0;right:0;
+  font-family:'Press Start 2P',monospace;font-size:7px;
+  background:rgba(7,9,26,.9);
+  border:1px solid rgba(0,245,160,.28);color:var(--accent);
+  cursor:pointer;pointer-events:auto;
+  padding:6px 9px;border-radius:3px;
+  line-height:1;
+  touch-action:manipulation;
+}
+.card-close:hover,.card-close:active{background:rgba(0,245,160,.15)}
+.card-status{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:9.5px;color:var(--accent4)}
+/* Mobile overrides for the card */
+@media(max-width:600px){
+  #emp-card{
+    padding:16px;
+    border-radius:12px;
+    /* on mobile, always anchor to a safe area — JS will fine-tune */
+    max-height:65vh;
+    box-shadow:0 0 60px rgba(0,0,0,.8),0 0 28px rgba(0,245,160,.15);
+  }
+  .card-name{font-size:7.5px}
+  .card-role{font-size:9.5px}
+  .card-desc{font-size:10px;line-height:1.7}
+  .card-close{font-size:8px;padding:9px 12px}
+  .card-status{font-size:9px}
+  .card-avatar{width:38px;height:38px}
+}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+/* MISSION PANEL */
+#mission-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.9);z-index:300;width:min(400px,95vw);background:var(--panel);border:1px solid rgba(0,245,160,.38);border-radius:8px;padding:22px;opacity:0;pointer-events:none;transition:all .3s cubic-bezier(.34,1.56,.64,1);backdrop-filter:blur(22px);box-shadow:0 0 70px rgba(0,0,0,.85),0 0 32px rgba(0,245,160,.08)}
+#mission-panel.visible{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+#mission-panel h2{font-family:'Press Start 2P',monospace;font-size:9px;color:var(--accent);margin-bottom:18px;text-shadow:0 0 8px var(--accent);letter-spacing:1px}
+.mission-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:14px}
+.mission-opt{background:rgba(0,245,160,.04);border:1px solid rgba(0,245,160,.18);color:rgba(224,240,255,.82);font-family:'Share Tech Mono',monospace;font-size:11.5px;padding:9px;border-radius:4px;cursor:pointer;transition:all .15s;text-align:left}
+.mission-opt:hover{background:rgba(0,245,160,.1);border-color:var(--accent);color:var(--accent)}
+.mission-opt.selected{background:rgba(0,245,160,.16);border-color:var(--accent);color:var(--accent);box-shadow:0 0 12px rgba(0,245,160,.18)}
+.agent-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:14px}
+.agent-opt{background:rgba(0,212,255,.04);border:1px solid rgba(0,212,255,.13);color:rgba(224,240,255,.65);font-family:'Share Tech Mono',monospace;font-size:9.5px;padding:7px 3px;border-radius:3px;cursor:pointer;transition:all .15s;text-align:center}
+.agent-opt:hover,.agent-opt.selected{background:rgba(0,212,255,.13);border-color:var(--accent2);color:var(--accent2)}
+.mission-label{font-family:'Press Start 2P',monospace;font-size:5.5px;color:rgba(224,240,255,.35);margin-bottom:7px;letter-spacing:1px}
+#mission-launch{width:100%;font-family:'Press Start 2P',monospace;font-size:7.5px;background:linear-gradient(135deg,#00f5a0,#00d4ff);color:#07091a;border:none;padding:11px;border-radius:4px;cursor:pointer;letter-spacing:1px;margin-top:4px;transition:all .2s}
+#mission-launch:hover{opacity:.9;transform:scale(1.01)}
+#mission-close-btn{position:absolute;top:11px;right:11px;font-family:'Press Start 2P',monospace;font-size:7px;background:none;border:1px solid rgba(255,107,157,.35);color:var(--accent3);cursor:pointer;padding:4px 6px;border-radius:2px}
+/* PROGRESS */
+#progress-overlay{position:fixed;top:76px;right:16px;z-index:150;width:235px;display:flex;flex-direction:column;gap:7px}
+.mission-progress{background:var(--panel);border:1px solid rgba(0,245,160,.28);border-radius:4px;padding:9px 11px;backdrop-filter:blur(10px);animation:slideIn .3s ease}
+@keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.progress-title{font-family:'Press Start 2P',monospace;font-size:5.5px;color:var(--accent);margin-bottom:5px;line-height:1.7}
+.progress-bar-bg{height:5px;background:rgba(0,245,160,.09);border-radius:3px;overflow:hidden;margin-top:5px}
+.progress-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .3s;border-radius:3px;box-shadow:0 0 8px var(--accent)}
+.progress-complete{font-size:9.5px;color:var(--accent);margin-top:4px;animation:flash .5s infinite}
+@keyframes flash{0%,100%{opacity:1}50%{opacity:.4}}
+/* PAGE OVERLAY */
+#page-overlay{position:fixed;inset:0;z-index:250;background:rgba(6,8,22,.96);backdrop-filter:blur(18px);opacity:0;pointer-events:none;transition:opacity .3s;overflow-y:auto;padding:80px 36px 40px}
+#page-overlay.visible{opacity:1;pointer-events:auto}
+#page-close{position:fixed;top:16px;right:16px;font-family:'Press Start 2P',monospace;font-size:6.5px;background:none;border:1px solid rgba(255,107,157,.38);color:var(--accent3);cursor:pointer;padding:8px 10px;border-radius:3px;z-index:260;display:none}
+#page-close:hover{background:rgba(255,107,157,.09)}
+.page-title{font-family:'Press Start 2P',monospace;font-size:15px;color:var(--accent);text-shadow:0 0 22px var(--accent);margin-bottom:38px;letter-spacing:2px}
+.services-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px;max-width:900px}
+.service-card{background:rgba(0,245,160,.025);border:1px solid rgba(0,245,160,.18);border-radius:6px;padding:22px;transition:all .25s}
+.service-card:hover{background:rgba(0,245,160,.06);border-color:var(--accent);transform:translateY(-3px);box-shadow:0 8px 32px rgba(0,245,160,.09)}
+.service-card h3{font-family:'Press Start 2P',monospace;font-size:7.5px;color:var(--accent2);margin-bottom:11px;line-height:1.7}
+.service-card p{font-size:12.5px;color:rgba(224,240,255,.68);line-height:1.7}
+.service-icon{font-size:26px;margin-bottom:13px}
+.about-content{max-width:680px;line-height:2;font-size:13.5px;color:rgba(224,240,255,.78)}
+.about-content p{margin-bottom:16px}
+.contact-form{max-width:480px;display:flex;flex-direction:column;gap:13px}
+.contact-form input,.contact-form textarea{background:rgba(0,245,160,.035);border:1px solid rgba(0,245,160,.18);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:12.5px;padding:11px 13px;border-radius:4px;outline:none;transition:border-color .2s;resize:none}
+.contact-form input:focus,.contact-form textarea:focus{border-color:var(--accent);box-shadow:0 0 12px rgba(0,245,160,.09)}
+.contact-form button{font-family:'Press Start 2P',monospace;font-size:7.5px;background:linear-gradient(135deg,#00f5a0,#00d4ff);color:#07091a;border:none;padding:13px;border-radius:4px;cursor:pointer;letter-spacing:1px}
+/* MOBILE */
+@media(max-width:600px){
+  #logo{font-size:8px;top:12px;left:12px}
+  #logo span{display:none}
+  #clock{display:none}
+  #nav{display:none!important}
+  #nav.mob-open{display:flex!important;flex-direction:column;align-items:flex-start;top:56px;left:8px;transform:none;width:calc(100vw - 16px);border-radius:8px}
+  #nav.mob-open a{width:100%;padding:10px 12px;font-size:7px}
+  #nav.mob-open .nav-divider{width:100%;height:1px;margin:3px 0}
+  #nav-toggle{display:block}
+  #activity-panel{width:calc(100vw - 24px);bottom:60px}
+  #mission-btn{bottom:14px;right:12px;font-size:6.5px;padding:10px 12px}
+  #sound-btn{display:none}
+  #progress-overlay{right:12px;width:200px;top:70px}
+  #page-overlay{padding:60px 16px 30px}
+  .page-title{font-size:11px}
+  .services-grid{grid-template-columns:1fr}
+}
+@media(min-width:601px) and (max-width:900px){
+  #nav a{font-size:6px;padding:5px 7px}
+  #activity-panel{width:230px}
+}
+</style>
+</head>
+<body>
+<div id="scanlines"></div>
+<div id="world"><canvas id="office-canvas"></canvas></div>
+<div id="logo">DEV SQUAD<span>AI OFFICE v3.0</span></div>
+<nav id="nav">
+  <a class="active" onclick="showPage('home')">HOME</a>
+  <a onclick="showPage('services')">SERVICES</a>
+  <a onclick="showPage('projects')">PROJECTS</a>
+  <a onclick="showPage('about')">ABOUT</a>
+  <a onclick="showPage('contact')">CONTACT</a>
+  <div class="nav-divider"></div>
+  <button id="lang-btn" onclick="toggleLang()">عربي</button>
+</nav>
+<button id="nav-toggle" onclick="toggleMobileNav()">☰</button>
+<div id="clock"><div id="ts">00:00:00</div><div class="ds" id="ds">---</div></div>
+<div id="activity-panel">
+  <h3 id="feed-title">⬡ ACTIVITY FEED</h3>
+  <div id="activity-feed"></div>
+</div>
+<button id="mission-btn" onclick="openMission()">▶ ASSIGN MISSION</button>
+<button id="sound-btn" onclick="toggleSound()">♪ SFX OFF</button>
+<div id="tooltip"></div>
+<div id="emp-card">
+  <button class="card-close" onclick="closeCard()">✕</button>
+  <div class="card-header">
+    <canvas class="card-avatar" id="card-avatar" width="42" height="42"></canvas>
+    <div><div class="card-name" id="cname">-</div><div class="card-role" id="crole">-</div></div>
+  </div>
+  <div class="card-desc" id="cdesc">-</div>
+  <div class="card-status"><div class="status-dot"></div><span id="cstat">Online</span></div>
+</div>
+<div id="mission-panel">
+  <button id="mission-close-btn" onclick="closeMission()">✕</button>
+  <h2>▶ ASSIGN MISSION</h2>
+  <div class="mission-label" id="lbl-task">SELECT TASK</div>
+  <div class="mission-grid" id="mission-tasks"></div>
+  <div class="mission-label" id="lbl-agent">SELECT AGENT</div>
+  <div class="agent-grid" id="mission-agents"></div>
+  <button id="mission-launch" onclick="launchMission()">▶ LAUNCH MISSION</button>
+</div>
+<div id="progress-overlay"></div>
+<div id="page-overlay"></div>
+<button id="page-close" onclick="showPage('home')">✕ CLOSE</button>
+<div id="notif-container"></div>
+<div id="zoom-indicator">ZOOM: <span id="zoom-val">100%</span></div>
+<div id="explore-hint">DRAG TO EXPLORE<br>SCROLL TO ZOOM</div>
+<div id="nav-hint">🖱 DRAG TO EXPLORE · SCROLL TO ZOOM · CLICK AGENTS</div>
+<div id="minimap"><canvas id="mm-canvas" width="200" height="124"></canvas><div id="minimap-label">MAP</div></div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  DEV SQUAD v2 — Enhanced Pixel Art Office Simulation
+// ══════════════════════════════════════════════════════════════
+const canvas=document.getElementById('office-canvas');
+const ctx=canvas.getContext('2d');
+const T=16,COLS=82,ROWS=52,W=COLS*T,H=ROWS*T;
+let time=0,lastTime=0;
+// Camera vars declared in camera section below
+let camX=0,camY=0,rawCamX=0,rawCamY=0,tCX=0,tCY=0;
+let zoom=1.4,targetZoom=1.4,userNavigating=false,zoomIndicatorTimer=0;
+let isDragging=false,dragStartX=0,dragStartY=0,dragLastX=0,dragLastY=0;
+let velX=0,velY=0,dragMoved=false;
+let touches={},pinchStartDist=0,pinchStartZoom=1;
+let touchDragLast={x:0,y:0},touchMoved=false,touchStartPos={x:0,y:0};
+let soundOn=false,audioCtx=null,selMis=null,selAgent=null,lang='en',mobNav=false;
+let mouseX=0,mouseY=0;
+const particles=[];
+
+function hx(h,a){const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);return`rgba(${r},${g},${b},${a})`;}
+function lerp(a,b,t){return a+(b-a)*t;}
+function resize(){
+  canvas.width=window.innerWidth;canvas.height=window.innerHeight;
+  zoom=Math.min(window.innerWidth/(W*.52),window.innerHeight/(H*.52));
+  zoom=Math.max(.7,Math.min(zoom,2.2));
+}
+window.addEventListener('resize',resize);resize();
+
+// ── i18n ──
+const I18N={
+  en:{feedTitle:'⬡ ACTIVITY FEED',mBtn:'▶ ASSIGN MISSION',mH:'▶ ASSIGN MISSION',
+    lTask:'SELECT TASK',lAgent:'SELECT AGENT',lLaunch:'▶ LAUNCH MISSION',
+    mErr:'! SELECT TASK + AGENT',mDone:'✓ MISSION COMPLETE!',
+    nav:['HOME','SERVICES','PROJECTS','ABOUT','CONTACT'],
+    missions:[{l:'✍ Write Article',k:'write'},{l:'📊 Analyze Data',k:'analyze'},
+      {l:'💡 Generate Ideas',k:'ideas'},{l:'🔍 Search Info',k:'search'},
+      {l:'⚙ Automate Task',k:'automate'},{l:'🎨 Create Design',k:'design'}],
+    pages:{
+      services:`<div class="page-title">SERVICES</div><div class="services-grid">
+        <div class="service-card"><div class="service-icon">🤖</div><h3>AI AUTOMATION</h3><p>Automate repetitive workflows using intelligent agents that adapt to your business processes in real time.</p></div>
+        <div class="service-card"><div class="service-icon">⚡</div><h3>AI AGENT CREATION</h3><p>We build custom autonomous AI agents tailored to your specific needs — from data processors to full decision-makers.</p></div>
+        <div class="service-card"><div class="service-icon">🌐</div><h3>WEB &amp; APP DEV</h3><p>Full-stack development of modern web and mobile applications powered by AI-enhanced user experiences.</p></div>
+        <div class="service-card"><div class="service-icon">📊</div><h3>DATA ANALYSIS</h3><p>Transform raw data into strategic insights using advanced AI models and visualization dashboards.</p></div>
+        <div class="service-card"><div class="service-icon">✍</div><h3>CONTENT GENERATION</h3><p>AI-powered content creation — articles, marketing copy, social media, and documentation at scale.</p></div>
+        <div class="service-card"><div class="service-icon">🧠</div><h3>AI CONSULTING</h3><p>Expert guidance on AI adoption strategy, tool selection, and integration into your existing infrastructure.</p></div></div>`,
+      projects:`<div class="page-title">PROJECTS</div><div class="services-grid">
+        <div class="service-card"><div class="service-icon">🔬</div><h3>PROJECT NEXUS</h3><p>Multi-agent research system combining DeepSeek and Perplexity for real-time knowledge synthesis.</p></div>
+        <div class="service-card"><div class="service-icon">🏗</div><h3>BUILD.AI</h3><p>Automated software development pipeline using Claude and Gemini for full-stack code generation.</p></div>
+        <div class="service-card"><div class="service-icon">📱</div><h3>SOCIAL BRAIN</h3><p>ChatGPT-powered social media management system with NanoBanana visual content generation.</p></div>
+        <div class="service-card"><div class="service-icon">⚙</div><h3>WORKFLOW ENGINE</h3><p>Manus-based autonomous workflow orchestration platform for enterprise process automation.</p></div></div>`,
+      about:`<div class="page-title">ABOUT DEV SQUAD</div><div class="about-content">
+        <p>Dev Squad is a forward-thinking AI agency founded by Mohamed Ait Ali. We operate at the intersection of artificial intelligence and creative technology, assembling a virtual workforce of the world's most powerful AI tools.</p>
+        <p>Our philosophy is simple: the future of work is intelligent. By combining specialized AI agents — each with unique capabilities — we deliver solutions that no single tool or team could achieve alone.</p>
+        <p>From autonomous research pipelines to creative content engines, Dev Squad builds the digital infrastructure of tomorrow. We don't just use AI — we orchestrate it like a symphony.</p>
+        <p style="color:var(--accent);font-family:'Press Start 2P',monospace;font-size:9px;margin-top:24px">Mohamed Ait Ali — Founder &amp; Director General</p>
+        <p>With a vision of an AI-first future, Mohamed leads the Dev Squad team with a deep understanding of both technology and creative strategy.</p></div>`,
+      contact:`<div class="page-title">CONTACT</div><form class="contact-form" onsubmit="return false">
+        <input type="text" placeholder="YOUR NAME"/><input type="email" placeholder="YOUR EMAIL"/>
+        <input type="text" placeholder="SUBJECT"/>
+        <textarea rows="5" placeholder="YOUR MESSAGE..."></textarea>
+        <button onclick="this.textContent='✓ SENT'">SEND MESSAGE</button></form>`
+    }
+  },
+  ar:{feedTitle:'⬡ سجل النشاط',mBtn:'▶ تعيين مهمة',mH:'▶ تعيين مهمة',
+    lTask:'اختر المهمة',lAgent:'اختر الوكيل',lLaunch:'▶ إطلاق المهمة',
+    mErr:'! اختر مهمة ووكيلاً',mDone:'✓ اكتملت المهمة!',
+    nav:['الرئيسية','الخدمات','المشاريع','عن الشركة','تواصل'],
+    missions:[{l:'✍ كتابة مقال',k:'write'},{l:'📊 تحليل بيانات',k:'analyze'},
+      {l:'💡 توليد أفكار',k:'ideas'},{l:'🔍 بحث معلومات',k:'search'},
+      {l:'⚙ أتمتة مهمة',k:'automate'},{l:'🎨 تصميم إبداعي',k:'design'}],
+    pages:{
+      services:`<div class="page-title" dir="rtl">الخدمات</div><div class="services-grid" dir="rtl">
+        <div class="service-card"><div class="service-icon">🤖</div><h3>أتمتة الذكاء الاصطناعي</h3><p>أتمتة سير العمل المتكررة باستخدام وكلاء ذكيين يتكيفون مع عملياتك التجارية.</p></div>
+        <div class="service-card"><div class="service-icon">⚡</div><h3>إنشاء وكلاء الذكاء الاصطناعي</h3><p>نبني وكلاء ذكاء اصطناعي مخصصة تناسب احتياجاتك الخاصة.</p></div>
+        <div class="service-card"><div class="service-icon">🌐</div><h3>تطوير الويب والتطبيقات</h3><p>تطوير تطبيقات ويب وهاتف حديثة مدعومة بتجارب مستخدم محسّنة بالذكاء الاصطناعي.</p></div>
+        <div class="service-card"><div class="service-icon">📊</div><h3>تحليل البيانات</h3><p>تحويل البيانات الخام إلى رؤى استراتيجية باستخدام نماذج الذكاء الاصطناعي المتقدمة.</p></div>
+        <div class="service-card"><div class="service-icon">✍</div><h3>توليد المحتوى</h3><p>إنشاء محتوى بالذكاء الاصطناعي — مقالات، تسويق، وسائل التواصل الاجتماعي، ووثائق.</p></div>
+        <div class="service-card"><div class="service-icon">🧠</div><h3>استشارات الذكاء الاصطناعي</h3><p>إرشاد خبراء حول استراتيجية اعتماد الذكاء الاصطناعي واختيار الأدوات.</p></div></div>`,
+      projects:`<div class="page-title" dir="rtl">المشاريع</div><div class="services-grid" dir="rtl">
+        <div class="service-card"><div class="service-icon">🔬</div><h3>مشروع نيكسوس</h3><p>نظام بحثي متعدد الوكلاء يجمع DeepSeek وPerplexity لتوليف المعرفة.</p></div>
+        <div class="service-card"><div class="service-icon">🏗</div><h3>BUILD.AI</h3><p>خط أنابيب تطوير برمجيات آلي باستخدام Claude وGemini.</p></div>
+        <div class="service-card"><div class="service-icon">📱</div><h3>الدماغ الاجتماعي</h3><p>نظام إدارة وسائل التواصل الاجتماعي مدعوم بـ ChatGPT.</p></div>
+        <div class="service-card"><div class="service-icon">⚙</div><h3>محرك سير العمل</h3><p>منصة تنسيق سير العمل المستقل لأتمتة العمليات المؤسسية.</p></div></div>`,
+      about:`<div class="page-title" dir="rtl">عن ديف سكواد</div><div class="about-content" dir="rtl">
+        <p>ديف سكواد وكالة ذكاء اصطناعي مستقبلية أسسها محمد آيت علي. نعمل عند تقاطع الذكاء الاصطناعي والتكنولوجيا الإبداعية.</p>
+        <p>فلسفتنا بسيطة: مستقبل العمل ذكي. من خلال الجمع بين وكلاء الذكاء الاصطناعي المتخصصين، نقدم حلولاً لا يستطيع أي أداة أو فريق واحد تحقيقها.</p>
+        <p style="color:var(--accent);font-family:'Press Start 2P',monospace;font-size:9px;margin-top:24px">محمد آيت علي — المؤسس والمدير العام</p>
+        <p>برؤية مستقبلية تقوده نحو الذكاء الاصطناعي، يقود محمد فريق ديف سكواد بفهم عميق للتكنولوجيا والاستراتيجية الإبداعية.</p></div>`,
+      contact:`<div class="page-title" dir="rtl">تواصل معنا</div><form class="contact-form" dir="rtl" onsubmit="return false">
+        <input type="text" placeholder="اسمك"/><input type="email" placeholder="بريدك الإلكتروني"/>
+        <input type="text" placeholder="الموضوع"/>
+        <textarea rows="5" placeholder="رسالتك..."></textarea>
+        <button onclick="this.textContent='✓ تم الإرسال'">إرسال</button></form>`
+    }
+  }
+};
+
+// ── Employees ──
+const SKIN=['#f5c8a0','#e8a87c','#c68642','#8d5524','#4a2c17'];
+const EMP=[
+  {id:'chatgpt',name:'ChatGPT',role:'Communication AI',desc:'Generates ideas, writes content, holds conversations, and helps the team brainstorm creative solutions.',color:'#10a37f',skin:0,hc:'#1a1a1a',sc:'#10a37f',pc:'#1a2a1a',zone:'research',dx:10,dy:8,status:'Generating content...',acts:['generating content','writing articles','brainstorming ideas','drafting emails']},
+  {id:'deepseek',name:'DeepSeek',role:'Research AI',desc:'Performs deep research and advanced reasoning. Analyzes complex problems and extracts key insights.',color:'#3b82f6',skin:2,hc:'#0ea5e9',sc:'#3b82f6',pc:'#1e2a3a',zone:'research',dx:20,dy:8,status:'Analyzing data...',acts:['analyzing data','deep research','processing models','reasoning chains']},
+  {id:'claude',name:'Claude',role:'Writing AI',desc:'Structured writing and analytical thinking. Creates detailed reports and well-organized documents.',color:'#f59e0b',skin:1,hc:'#8b6914',sc:'#f59e0b',pc:'#2a2015',zone:'development',dx:10,dy:24,status:'Writing report...',acts:['writing reports','analyzing text','structured writing','document editing']},
+  {id:'gemini',name:'Gemini',role:'Multimodal AI',desc:'Multimodal intelligence for text, images, and knowledge. Processes diverse data types simultaneously.',color:'#8b5cf6',skin:3,hc:'#7c3aed',sc:'#8b5cf6',pc:'#1e1a2a',zone:'development',dx:20,dy:24,status:'Processing images...',acts:['processing images','multimodal analysis','knowledge synthesis','visual AI tasks']},
+  {id:'manus',name:'Manus',role:'Autonomous Agent',desc:'Autonomous agent that executes complex multi-step tasks independently without human intervention.',color:'#ef4444',skin:4,hc:'#1a1a1a',sc:'#ef4444',pc:'#2a1515',zone:'automation',dx:36,dy:8,status:'Executing tasks...',acts:['executing tasks','running workflows','autonomous actions','task automation']},
+  {id:'queen',name:'Queen',role:'Strategy AI',desc:'Strategy and decision planning AI. Coordinates the team and optimizes overall workflow efficiency.',color:'#ec4899',skin:1,hc:'#ec4899',sc:'#ec4899',pc:'#2a1520',zone:'strategy',dx:52,dy:8,status:'Planning strategy...',acts:['planning strategy','decision making','workflow optimization','team coordination']},
+  {id:'perplexity',name:'Perplexity',role:'Search AI',desc:'AI-powered search and knowledge discovery. Finds accurate information from across the web.',color:'#06b6d4',skin:0,hc:'#06b6d4',sc:'#06b6d4',pc:'#0f2030',zone:'strategy',dx:62,dy:8,status:'Searching knowledge...',acts:['searching web','knowledge discovery','fact checking','research queries']},
+  {id:'nanobanana',name:'NanoBanana',role:'Creative AI',desc:'Experimental creative AI for visual ideas. Generates innovative concepts and artistic directions.',color:'#fbbf24',skin:2,hc:'#fbbf24',sc:'#fbbf24',pc:'#2a2008',zone:'creative',dx:70,dy:22,status:'Creating visuals...',acts:['creating visuals','design concepts','color palettes','creative exploration']},
+  {id:'director',name:'Mohamed Ait Ali',role:'Director General',desc:'Founder & Director of Dev Squad. Leading an intelligent AI workforce toward digital innovation.',color:'#00f5a0',skin:2,hc:'#1a1a1a',sc:'#1e3a2a',pc:'#0a1a0f',zone:'director',dx:65,dy:37,status:'Overseeing operations...',isDir:true,acts:['reviewing progress','planning roadmap','team management','strategic vision']}
+];
+EMP.forEach(e=>{e.x=e.dx*T+T/2;e.y=e.dy*T+T/2;e.tx=e.x;e.ty=e.y;e.state='idle';e.stTimer=Math.random()*200+100;e.frame=0;e.fTimer=0;e.dir=0;e.mActive=false;e.mProg=0;e.bob=Math.random()*Math.PI*2;e.glow=false;e.think=0;});
+
+const COFFEE={x:46*T,y:20*T};
+const TERMINAL=['> npm run build','[OK] compiled in 2.4s','> git push origin','[OK] pushed','> docker up','[OK] running','> test suite','5/5 PASSED'];
+let codeScroll=0,termScroll=0;
+
+// ── Zone wander targets ──
+const ZW={
+  research:[{x:6,y:6},{x:18,y:6},{x:12,y:16},{x:22,y:16}],
+  development:[{x:6,y:26},{x:18,y:26},{x:12,y:36},{x:22,y:36}],
+  automation:[{x:34,y:6},{x:42,y:6},{x:38,y:14}],
+  strategy:[{x:52,y:6},{x:62,y:6},{x:56,y:14},{x:66,y:14}],
+  creative:[{x:68,y:18},{x:76,y:18},{x:72,y:26}],
+  director:[{x:60,y:32},{x:76,y:32},{x:68,y:42},{x:60,y:42}]
+};
+
+// ══════════════════════════════════════════════════════════════
+//  CHARACTER RENDERER
+// ══════════════════════════════════════════════════════════════
+function drawChar(c,e,x,y){
+  const bob=e.state==='typing'?Math.sin(time*.08+e.bob)*.5:0;
+  const wb=e.state==='walking'?Math.sin(time*.15+e.bob)*1.5:0;
+  c.save();c.translate(x,y+bob+wb);
+  if(e.state==='stretching')c.rotate(Math.sin(time*.05+e.bob)*.06);
+  const sc=e.isDir?1.25:1;c.scale(sc,sc);
+  // shadow
+  c.save();c.scale(1,.35);c.fillStyle='rgba(0,0,0,.3)';
+  c.beginPath();c.ellipse(0,22,7,3,0,0,Math.PI*2);c.fill();c.restore();
+  // pants
+  c.fillStyle=e.pc;c.fillRect(-4,10,8,8);
+  const ls=e.state==='walking'?Math.sin(time*.15+e.bob)*3:0;
+  c.fillRect(-4,18+ls,3,6);c.fillRect(1,18-ls,3,6);
+  c.fillStyle='#111';c.fillRect(-5,23+ls,5,3);c.fillRect(0,23-ls,5,3);
+  // shirt
+  c.fillStyle=e.sc;c.fillRect(-5,1,10,10);
+  const as=e.state==='walking'?Math.sin(time*.15+e.bob)*4:0;
+  c.fillRect(-9,2+as,5,7);c.fillRect(4,2-as,5,7);
+  c.fillStyle=SKIN[e.skin];c.fillRect(-9,9+as,4,3);c.fillRect(5,9-as,4,3);
+  // head
+  const hb=Math.sin(time*.04+e.bob)*.25;
+  c.fillStyle=SKIN[e.skin];c.fillRect(-5,-15+hb,10,12);
+  c.fillStyle=e.hc;c.fillRect(-5,-15+hb,10,4);c.fillRect(-6,-15+hb,2,7);c.fillRect(4,-15+hb,2,6);
+  const blink=Math.floor(time*.012+e.bob*10)%50===0;
+  c.fillStyle='#111';
+  if(!blink){c.fillRect(-3,-9+hb,2,2);c.fillRect(1,-9+hb,2,2);}
+  else{c.fillRect(-3,-8+hb,2,1);c.fillRect(1,-8+hb,2,1);}
+  if(!blink){c.fillStyle='rgba(255,255,255,.5)';c.fillRect(-2,-10+hb,1,1);c.fillRect(2,-10+hb,1,1);}
+  c.fillStyle='#7a3010';
+  if(e.state==='typing'){c.fillRect(-1,-6+hb,1,1);c.fillRect(1,-6+hb,1,1);}
+  else{c.fillRect(-2,-6+hb,4,1);c.fillRect(-3,-7+hb,1,1);c.fillRect(2,-7+hb,1,1);}
+  // director extras
+  if(e.isDir){
+    c.fillStyle='#00f5a0';c.fillRect(-3,1,6,2);c.fillStyle='#07091a';c.fillRect(-2,1.5,4,1);
+    c.fillStyle='#00f5a0';c.fillRect(-1,4,2,6);
+    // crown hint
+    c.fillStyle='rgba(245,200,66,.6)';
+    c.fillRect(-4,-17+hb,2,3);c.fillRect(-1,-19+hb,2,5);c.fillRect(2,-17+hb,2,3);
+  }
+  // typing glow chars
+  if(e.state==='typing'){
+    c.fillStyle=hx(e.color,.5+Math.sin(time*.1)*.25);
+    const t2=Math.floor(time*.2)%3;
+    c.fillRect((-4+t2*2),-22+hb,2,2);
+  }
+  // think bubbles
+  if(e.state==='stretching'&&e.think>0){
+    c.fillStyle='rgba(255,217,61,.7)';
+    c.beginPath();c.arc(10,-18+hb,2,0,Math.PI*2);c.fill();
+    c.beginPath();c.arc(14,-22+hb,3,0,Math.PI*2);c.fill();
+  }
+  // mission glow
+  if(e.mActive){
+    c.strokeStyle=hx(e.color,.25+Math.sin(time*.1)*.15);c.lineWidth=2;
+    c.strokeRect(-9,-17,18,44);
+    // Particles
+    if(Math.random()<.04)spawnP(x+(Math.random()-.5)*12*sc,y-14*sc,e.color);
+  }
+  // hover glow
+  if(e.glow){
+    c.strokeStyle=e.color;c.lineWidth=1.5;c.globalAlpha=.5+Math.sin(time*.12)*.2;
+    c.strokeRect(-10,-18,20,46);c.globalAlpha=1;
+  }
+  c.restore();
+}
+
+function drawTag(c,e,x,y){
+  if(!e.glow&&!e.mActive)return;
+  c.save();c.font='7px "Press Start 2P"';
+  const tw=c.measureText(e.name).width;
+  const bx=x-tw/2-5,by=y-48;
+  c.fillStyle='rgba(7,9,26,.88)';c.fillRect(bx,by,tw+10,13);
+  c.strokeStyle=e.color;c.lineWidth=1;c.strokeRect(bx,by,tw+10,13);
+  c.fillStyle=e.color;c.fillText(e.name,x-tw/2,by+10);c.restore();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PARTICLES
+// ══════════════════════════════════════════════════════════════
+function spawnP(x,y,color){
+  if(particles.length>120)return;
+  particles.push({x,y,vx:(Math.random()-.5)*.4,vy:-Math.random()*.5-.1,life:1,color,sz:Math.random()*2+1});
+}
+function drawParticles(c){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life-=.012;
+    if(p.life<=0){particles.splice(i,1);continue;}
+    c.globalAlpha=p.life*.6;c.fillStyle=p.color;c.fillRect(p.x,p.y,p.sz,p.sz);
+  }
+  c.globalAlpha=1;
+}
+function spawnDust(){
+  if(particles.length<80&&Math.random()<.3){
+    const xs=[15*T,15*T,40*T,58*T,72*T,67*T],ys=[12*T,30*T,10*T,38*T,20*T,38*T];
+    const i=Math.floor(Math.random()*6);
+    const cols=['rgba(0,245,160,.5)','rgba(0,212,255,.5)','rgba(251,191,36,.4)','rgba(139,92,246,.4)'];
+    spawnP(xs[i]+Math.random()*T*4,ys[i]+Math.random()*T*4,cols[Math.floor(Math.random()*cols.length)]);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  OFFICE RENDERER
+// ══════════════════════════════════════════════════════════════
+function drawOffice(){
+  const c=ctx;c.save();c.translate(-camX*zoom,-camY*zoom);c.scale(zoom,zoom);
+  // floor
+  c.fillStyle='#0d1120';c.fillRect(0,0,W,H);
+  // animated grid
+  const ga=.022+Math.sin(time*.02)*.01;
+  c.strokeStyle=`rgba(0,212,255,${ga})`;c.lineWidth=.5;
+  for(let x=0;x<W;x+=T){c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
+  for(let y=0;y<H;y+=T){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();}
+  // zones
+  drawZone(c,2,2,28,20,'rgba(26,38,76,.8)','#3b82f6','RESEARCH');
+  drawZone(c,2,24,28,20,'rgba(16,38,30,.8)','#10a37f','DEVELOPMENT');
+  drawZone(c,32,2,18,16,'rgba(46,16,50,.8)','#ef4444','AUTOMATION');
+  drawZone(c,50,2,18,16,'rgba(46,40,16,.8)','#ec4899','STRATEGY');
+  drawZone(c,66,16,14,14,'rgba(46,16,28,.8)','#fbbf24','CREATIVE');
+  drawDirZone(c);
+  drawGlassWalls(c);
+  c.strokeStyle='rgba(0,245,160,.18)';c.lineWidth=2;c.strokeRect(T,T,W-T*2,H-T*2);
+  // furniture per zone
+  drawResearch(c);drawDevelopment(c);drawAutomation(c);drawStrategy(c);drawCreative(c);drawDirector(c);
+  // shared
+  drawCoffee(c);drawPlants(c);drawLights(c);
+  drawParticles(c);
+  EMP.forEach(e=>{drawChar(c,e,e.x,e.y);drawTag(c,e,e.x,e.y);});
+  c.restore();
+}
+
+function drawZone(c,gx,gy,gw,gh,bg,col,lbl){
+  const px=gx*T,py=gy*T,pw=gw*T,ph=gh*T;
+  c.fillStyle=bg;c.fillRect(px,py,pw,ph);
+  const g=c.createLinearGradient(px,py+ph,px,py+ph*.6);
+  g.addColorStop(0,hx(col,.08));g.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle=g;c.fillRect(px,py,pw,ph);
+  c.strokeStyle=hx(col,.22);c.lineWidth=1;c.strokeRect(px+.5,py+.5,pw-1,ph-1);
+  c.font='5.5px "Press Start 2P"';c.fillStyle=hx(col,.45);c.fillText(lbl+' ZONE',px+5,py+9);
+}
+
+function drawDirZone(c){
+  const px=58*T,py=30*T,pw=20*T,ph=18*T;
+  c.fillStyle='rgba(10,14,28,.94)';c.fillRect(px,py,pw,ph);
+  const g=c.createLinearGradient(px,py+ph,px,py);
+  g.addColorStop(0,'rgba(245,200,66,.12)');g.addColorStop(1,'rgba(245,200,66,0)');
+  c.fillStyle=g;c.fillRect(px,py,pw,ph);
+  c.strokeStyle='rgba(245,200,66,.38)';c.lineWidth=1.5;c.strokeRect(px+1,py+1,pw-2,ph-2);
+  // hex floor pattern
+  c.strokeStyle='rgba(0,245,160,.04)';c.lineWidth=.5;
+  for(let hx2=0;hx2<pw;hx2+=12){for(let hy2=0;hy2<ph;hy2+=14){
+    const cx=px+hx2+(Math.floor(hy2/14)%2===0?6:0),cy=py+hy2;
+    c.beginPath();
+    for(let a=0;a<6;a++){const ang=a*Math.PI/3;a===0?c.moveTo(cx+5*Math.cos(ang),cy+5*Math.sin(ang)):c.lineTo(cx+5*Math.cos(ang),cy+5*Math.sin(ang));}
+    c.closePath();c.stroke();
+  }}
+  c.font='5.5px "Press Start 2P"';c.fillStyle='rgba(245,200,66,.5)';c.fillText('DIRECTOR OFFICE',px+5,py+9);
+}
+
+function drawGlassWalls(c){
+  const vw=[{x:30,y:2,h:38},{x:50,y:2,h:16},{x:66,y:2,h:16},{x:66,y:16,h:14},{x:58,y:30,h:18}];
+  vw.forEach(w=>{
+    c.strokeStyle='rgba(0,212,255,.18)';c.lineWidth=2;
+    c.beginPath();c.moveTo(w.x*T,w.y*T);c.lineTo(w.x*T,(w.y+w.h)*T);c.stroke();
+    c.strokeStyle=`rgba(255,255,255,${.03+Math.sin(time*.015)*.015})`;c.lineWidth=1;
+    c.beginPath();c.moveTo(w.x*T+2,w.y*T);c.lineTo(w.x*T+2,(w.y+w.h)*T);c.stroke();
+  });
+  const hw=[{x:2,y:22,w:28},{x:2,y:40,w:28},{x:32,y:18,w:18},{x:50,y:18,w:8}];
+  hw.forEach(w=>{
+    c.strokeStyle='rgba(0,212,255,.18)';c.lineWidth=2;
+    c.beginPath();c.moveTo(w.x*T,w.y*T);c.lineTo((w.x+w.w)*T,w.y*T);c.stroke();
+  });
+}
+
+// ── RESEARCH ZONE ──
+function drawResearch(c){
+  drawWhiteboard(c,4,3,10,6,'#3b82f6','RESEARCH BOARD');
+  // animated progress bars on board
+  for(let i=0;i<4;i++){
+    const bx=4*T+8,by=3*T+24+i*9,bw=9*T-20;
+    const p=(Math.sin(time*.012+i*1.5)+1)*.5;
+    c.fillStyle='rgba(59,130,246,.14)';c.fillRect(bx,by,bw,5);
+    c.fillStyle=`rgba(59,130,246,${.6+Math.sin(time*.04+i)*.2})`;c.fillRect(bx,by,bw*p,5);
+    c.font='4px "Press Start 2P"';c.fillStyle='rgba(59,130,246,.4)';
+    c.fillText(['DATA','MODELS','RESEARCH','ANALYSIS'][i],bx,by-2);
+  }
+  drawWallCalendar(c,16,3,'#3b82f6');
+  [EMP[0],EMP[1]].forEach((e,i)=>drawDesk(c,e,'#3b82f6',i));
+  drawBookshelf(c,3*T,16*T,'#3b82f6');
+  drawMug(c,4*T,18*T,'#3b82f6');
+}
+
+// ── DEVELOPMENT ZONE ──
+function drawDevelopment(c){
+  [EMP[2],EMP[3]].forEach((e,i)=>drawDevDesk(c,e,i));
+  drawServerRack(c,25*T,26*T);
+  drawTerminal(c,4*T,28*T);
+  drawBookshelf(c,3*T,38*T,'#10a37f');
+}
+
+// ── AUTOMATION ZONE ──
+function drawAutomation(c){
+  drawDesk(c,EMP[4],'#ef4444',0);
+  drawFlowDiagram(c,33*T,3*T);
+  drawServerRack(c,44*T,6*T);
+}
+
+// ── STRATEGY ZONE ──
+function drawStrategy(c){
+  [EMP[5],EMP[6]].forEach((e,i)=>drawDesk(c,e,'#ec4899',i));
+  drawPlanningBoard(c,51*T,3*T);
+  drawStickyNotes(c,64*T,4*T);
+}
+
+// ── CREATIVE ZONE ──
+function drawCreative(c){
+  drawCreativeDesk(c,EMP[7]);
+  drawIdeaIcons(c,68*T,17*T);
+  drawSketchScreen2(c,73*T,17*T);
+}
+
+// ── DIRECTOR OFFICE ──
+function drawDirector(c){
+  drawDirectorDesk(c,EMP[8]);
+  drawHoloMap(c,60*T,33*T);
+  drawActivityTicker(c,58*T,31*T);
+  drawBookshelf(c,59*T,45*T,'#00f5a0');
+  drawTrophy(c,(EMP[8].dx+4)*T,EMP[8].dy*T);
+}
+
+// ── desk helpers ──
+function drawDesk(c,e,col,idx){
+  const dx=e.dx*T,dy=e.dy*T;
+  c.fillStyle='#162030';c.fillRect(dx-6,dy,30,17);
+  c.fillStyle='#1c2c40';c.fillRect(dx-6,dy,30,3);
+  c.strokeStyle=hx(col,.15);c.lineWidth=.5;c.strokeRect(dx-6,dy,30,17);
+  c.fillStyle='#0d1828';c.fillRect(dx,dy+15,14,11);
+  c.fillStyle='#0a1420';c.fillRect(dx+2,dy+21,10,5);
+  c.fillStyle='#0a1020';c.fillRect(dx+4,dy-13,16,13);
+  drawScreen(c,dx+6,dy-11,12,10,col,e.state==='typing');
+  c.fillStyle='#0d1528';c.fillRect(dx+10,dy,4,3);
+  c.fillStyle='#182030';c.fillRect(dx+2,dy+4,14,4);
+  for(let k=0;k<6;k++){c.fillStyle='#1e2c40';c.fillRect(dx+3+k*2,dy+5,1,2);}
+  drawMug(c,dx+20,dy+2,col);
+  drawSticky(c,dx-4,dy+2,idx);
+  drawTablet(c,dx-5,dy+6,col);
+}
+
+function drawDevDesk(c,e,idx){
+  const dx=e.dx*T,dy=e.dy*T,col=idx===0?'#f59e0b':'#8b5cf6';
+  c.fillStyle='#141c28';c.fillRect(dx-8,dy,36,17);
+  c.fillStyle='#1a2436';c.fillRect(dx-8,dy,36,3);
+  c.strokeStyle=hx(col,.15);c.lineWidth=.5;c.strokeRect(dx-8,dy,36,17);
+  c.fillStyle='#0d1828';c.fillRect(dx,dy+15,14,11);
+  [-8,4,16].forEach((mx,mi)=>{
+    c.fillStyle='#080e18';c.fillRect(dx+mx,dy-13,14,13);
+    drawCodeScreen(c,dx+mx+1,dy-12,12,11,col,e.state==='typing');
+    c.fillStyle='#0c1522';c.fillRect(dx+mx+5,dy,2,3);
+  });
+  c.fillStyle='#182030';c.fillRect(dx,dy+4,16,4);
+  drawMug(c,dx+24,dy+4,col);
+  drawTablet(c,dx-6,dy+5,col);
+}
+
+function drawCreativeDesk(c,e){
+  const dx=e.dx*T,dy=e.dy*T,col='#fbbf24';
+  c.fillStyle='#201808';c.fillRect(dx-6,dy,34,17);
+  c.fillStyle='#2a2010';c.fillRect(dx-6,dy,34,3);
+  c.strokeStyle=hx(col,.15);c.lineWidth=.5;c.strokeRect(dx-6,dy,34,17);
+  c.fillStyle='#100800';c.fillRect(dx+2,dy-14,18,14);
+  drawSketchScreen(c,dx+3,dy-13,16,12);
+  c.fillStyle='#181008';c.fillRect(dx+9,dy,4,3);
+  c.fillStyle='#1a1208';c.fillRect(dx-4,dy+5,12,9);
+  c.strokeStyle=col;c.lineWidth=.5;c.strokeRect(dx-3,dy+6,10,7);
+  c.fillStyle='#aaa';c.fillRect(dx+3,dy+3,1,4);
+  drawMug(c,dx+24,dy+4,col);
+  c.fillStyle='#150e00';c.fillRect(dx,dy+15,14,11);
+}
+
+function drawDirectorDesk(c,e){
+  const dx=e.dx*T,dy=e.dy*T;
+  c.fillStyle='#0e1820';c.fillRect(dx-10,dy,40,20);
+  c.fillStyle='#141e2c';c.fillRect(dx-10,dy,40,3);
+  c.strokeStyle='rgba(245,200,66,.4)';c.lineWidth=1;c.strokeRect(dx-10,dy,40,20);
+  c.fillStyle='#060c14';c.fillRect(dx+2,dy-16,22,16);
+  c.strokeStyle='rgba(245,200,66,.28)';c.lineWidth=1;c.strokeRect(dx+2,dy-16,22,16);
+  drawScreen(c,dx+3,dy-15,20,14,'#00f5a0',true);
+  c.fillStyle='#0c1624';c.fillRect(dx+11,dy,4,3);
+  c.fillStyle='#141c28';c.fillRect(dx-8,dy+4,12,8);c.fillStyle='#0a1020';c.fillRect(dx-7,dy+5,10,6);
+  drawScreen(c,dx-6,dy+6,8,4,'#00d4ff',true);
+  c.fillStyle='rgba(245,200,66,.15)';c.fillRect(dx+5,dy+12,12,4);
+  c.strokeStyle='rgba(245,200,66,.5)';c.lineWidth=.5;c.strokeRect(dx+5,dy+12,12,4);
+  c.font='4px "Press Start 2P"';c.fillStyle='rgba(245,200,66,.8)';c.fillText('DIRECTOR',dx+6,dy+15);
+  c.fillStyle='#0a1520';c.fillRect(dx,dy+18,14,12);
+  c.fillStyle='rgba(245,200,66,.15)';c.fillRect(dx,dy+18,14,4);
+}
+
+// ── screen helpers ──
+function drawScreen(c,x,y,w,h,col,active){
+  c.fillStyle=active?hx(col,.12):'rgba(6,10,20,.85)';c.fillRect(x,y,w,h);
+  if(active){
+    for(let i=0;i<4;i++){
+      const lw=4+Math.abs(Math.sin(time*.04+i*1.2))*( w*.6);
+      c.fillStyle=hx(col,.4+Math.sin(time*.04+i*1.3)*.25);
+      c.fillRect(x+2,y+2+i*3,Math.min(lw,w-4),1.5);
+    }
+    if(Math.floor(time*.06)%2===0){c.fillStyle=hx(col,.9);c.fillRect(x+w-4,y+h-4,2,3);}
+  } else {
+    c.fillStyle=hx(col,.2);c.fillRect(x+2,y+3,w-4,1);
+    c.fillStyle=hx(col,.1);c.fillRect(x+2,y+6,w*.5,1);
+  }
+}
+
+function drawCodeScreen(c,x,y,w,h,col,active){
+  c.fillStyle='rgba(4,8,16,.9)';c.fillRect(x,y,w,h);
+  const lc=Math.floor(h/3);
+  for(let i=0;i<lc;i++){
+    const si=Math.floor(codeScroll+i)%12;
+    const lw=[8,5,7,4,9,6,3,8,5,7,4,6][si];
+    const ind=[0,8,4,12,0,8,4,0,8,4,12,0][si];
+    c.fillStyle=active?hx(col,i%3===0?.7:.35):'rgba(80,110,150,.2)';
+    c.fillRect(x+2+ind*.4,y+2+i*3,Math.min(lw,w-4),1.5);
+  }
+  if(active&&Math.floor(time*.05)%2===0){c.fillStyle=hx(col,.8);c.fillRect(x+2,y+h-4,1,3);}
+}
+
+function drawSketchScreen(c,x,y,w,h){
+  c.fillStyle='rgba(20,8,0,.9)';c.fillRect(x,y,w,h);
+  const shapes=[
+    {type:'circle',cx:.5,cy:.5,r:.22},
+    {type:'rect',sx:.1,sy:.1,sw:.35,sh:.35},
+    {type:'line',x1:.2,y1:.8,x2:.8,y2:.2}
+  ];
+  shapes.forEach((sh,si)=>{
+    const prog=Math.min(1,Math.max(0,(time*.018)-(si*.6)));
+    c.strokeStyle=`rgba(255,193,61,${.45+si*.12})`;c.lineWidth=.8;
+    if(sh.type==='circle'){c.beginPath();c.arc(x+sh.cx*w,y+sh.cy*h,sh.r*Math.min(w,h)*.5,0,Math.PI*2*prog);c.stroke();}
+    else if(sh.type==='rect'){c.strokeRect(x+sh.sx*w,y+sh.sy*h,sh.sw*w*prog,sh.sh*h);}
+    else{c.beginPath();c.moveTo(x+sh.x1*w,y+sh.y1*h);c.lineTo(x+sh.x1*w+(sh.x2-sh.x1)*w*prog,y+sh.y1*h+(sh.y2-sh.y1)*h*prog);c.stroke();}
+  });
+}
+
+// ── decorations ──
+function drawWhiteboard(c,gx,gy,gw,gh,col,lbl){
+  const px=gx*T,py=gy*T,pw=gw*T,ph=gh*T;
+  c.fillStyle='#e8e8e0';c.fillRect(px,py,pw,ph);
+  c.fillStyle='#d8d8d0';c.fillRect(px+3,py+3,pw-6,ph-6);
+  c.strokeStyle=hx(col,.4);c.lineWidth=1;c.strokeRect(px,py,pw,ph);
+  c.font='5px "Press Start 2P"';c.fillStyle=hx(col,.7);c.fillText(lbl,px+5,py+8);
+  const dc=['#e74c3c','#3498db','#2ecc71','#f39c12'];
+  for(let l=0;l<5;l++){c.fillStyle=dc[l%4];c.fillRect(px+8,py+14+l*9,pw*.4+Math.sin(l)*18,2);}
+  const mxOff=(Math.sin(time*.02)*pw*.28)|0;
+  c.fillStyle=hx(col,.8);c.fillRect(px+10+mxOff,py+ph-12,3,3);
+}
+
+function drawWallCalendar(c,gx,gy,col){
+  const px=gx*T,py=gy*T;
+  c.fillStyle='#e8e8e0';c.fillRect(px,py,7*T,5*T);
+  c.fillStyle=hx(col,.9);c.fillRect(px,py,7*T,T);
+  c.font='5px "Press Start 2P"';c.fillStyle='#fff';c.fillText('MARCH 2026',px+4,py+8);
+  c.fillStyle='#333';c.font='4px sans-serif';
+  for(let d=0;d<21;d++){
+    c.fillStyle='#333';
+    c.fillText(String(d+1),px+8+(d%7)*13,py+T+8+Math.floor(d/7)*12);
+  }
+  const todayX=px+8+(14%7)*13,todayY=py+T+8+Math.floor(14/7)*12;
+  c.strokeStyle=hx(col,.8);c.lineWidth=1;c.strokeRect(todayX-2,todayY-7,10,9);
+  const ay=todayY+Math.sin(time*.08)*2;
+  c.fillStyle=hx(col,.9);c.beginPath();c.moveTo(todayX+4,ay-11);c.lineTo(todayX+7,ay-7);c.lineTo(todayX+1,ay-7);c.closePath();c.fill();
+}
+
+function drawTerminal(c,px,py){
+  const tw=12*T,th=8*T;
+  c.fillStyle='rgba(4,8,4,.95)';c.fillRect(px,py,tw,th);
+  c.strokeStyle='rgba(0,245,160,.35)';c.lineWidth=1;c.strokeRect(px,py,tw,th);
+  c.fillStyle='rgba(0,245,160,.12)';c.fillRect(px,py,tw,10);
+  c.font='5px "Press Start 2P"';c.fillStyle='rgba(0,245,160,.7)';c.fillText('TERMINAL',px+4,py+7);
+  c.font='5px monospace';
+  for(let i=0;i<9;i++){
+    const li=Math.floor(termScroll+i)%TERMINAL.length;
+    c.fillStyle=`rgba(0,245,160,${.4+i*.04})`;
+    c.fillText(TERMINAL[li],px+4,py+14+i*9);
+  }
+  if(Math.floor(time*.08)%2===0){c.fillStyle='rgba(0,245,160,.9)';c.fillText('_',px+4,py+th-8);}
+}
+
+function drawServerRack(c,px,py){
+  c.fillStyle='#0e1620';c.fillRect(px,py,6*T,8*T);
+  c.strokeStyle='rgba(0,212,255,.25)';c.lineWidth=1;c.strokeRect(px,py,6*T,8*T);
+  for(let row=0;row<8;row++){
+    const ry=py+4+row*14;
+    c.fillStyle='#141e2c';c.fillRect(px+3,ry,6*T-6,11);
+    for(let li=0;li<4;li++){
+      const bon=Math.floor(time*.06+row+li*1.3)%4===0;
+      c.fillStyle=bon?['#00f5a0','#ef4444','#fbbf24','#3b82f6'][li]:`rgba(${[[0,80,40],[80,20,20],[80,60,0],[20,40,80]][li].join(',')},1)`;
+      c.fillRect(px+5+li*4,ry+4,2,3);
+    }
+    const dw=(Math.sin(time*.04+row)*3+4)|0;
+    c.fillStyle='rgba(0,212,255,.35)';c.fillRect(px+22,ry+4,dw,3);
+  }
+}
+
+function drawFlowDiagram(c,px,py){
+  const nodes=[{x:8,y:8,l:'IN'},{x:24,y:8,l:'AI'},{x:40,y:8,l:'OUT'}];
+  nodes.forEach((n,i)=>{
+    const nx=px+n.x,ny=py+n.y;
+    c.fillStyle='rgba(239,68,68,.12)';c.strokeStyle='rgba(239,68,68,.5)';c.lineWidth=1;
+    c.strokeRect(nx-6,ny-5,14,10);
+    c.font='4px "Press Start 2P"';c.fillStyle='rgba(239,68,68,.8)';c.fillText(n.l,nx-4,ny+2);
+    if(i<2){
+      const ax=nx+8+(Math.sin(time*.06+i)*.5)|0;
+      c.strokeStyle='rgba(239,68,68,.5)';c.lineWidth=1;
+      c.beginPath();c.moveTo(nx+8,ny);c.lineTo(ax+8,ny);c.stroke();
+      // arrow dot
+      c.fillStyle='rgba(239,68,68,.7)';c.beginPath();c.arc(ax+8,ny,2,0,Math.PI*2);c.fill();
+    }
+  });
+}
+
+function drawPlanningBoard(c,px,py){
+  const pw=12*T,ph=11*T;
+  c.fillStyle='#0e1828';c.fillRect(px,py,pw,ph);
+  c.strokeStyle='rgba(236,72,153,.35)';c.lineWidth=1;c.strokeRect(px,py,pw,ph);
+  c.fillStyle='rgba(236,72,153,.12)';c.fillRect(px,py,pw,10);
+  c.font='5px "Press Start 2P"';c.fillStyle='rgba(236,72,153,.8)';c.fillText('STRATEGY BOARD',px+4,py+7);
+  ['TODO','IN PROG','DONE'].forEach((col,ci)=>{
+    const cx=px+6+ci*38;
+    c.strokeStyle='rgba(236,72,153,.2)';c.lineWidth=.5;c.strokeRect(cx,py+14,34,ph-18);
+    c.font='4px "Press Start 2P"';c.fillStyle='rgba(236,72,153,.5)';c.fillText(col,cx+2,py+20);
+    const count=[3,2,1][ci];
+    for(let t=0;t<count;t++){
+      c.fillStyle='rgba(236,72,153,.07)';c.fillRect(cx+2,py+24+t*16,30,12);
+      c.strokeStyle='rgba(236,72,153,.2)';c.lineWidth=.5;c.strokeRect(cx+2,py+24+t*16,30,12);
+      c.fillStyle='rgba(224,240,255,.4)';c.font='3.5px sans-serif';
+      c.fillText(['Design','Build','Test','Deploy','Review','Launch'][t+ci*2]||'Task',cx+5,py+31+t*16);
+    }
+  });
+  // animated moving task
+  const mx=lerp(px+6,px+44,(Math.sin(time*.015)+1)*.5);
+  c.fillStyle='rgba(236,72,153,.22)';c.fillRect(mx,py+52,30,12);
+  c.strokeStyle='rgba(236,72,153,.6)';c.lineWidth=1;c.strokeRect(mx,py+52,30,12);
+}
+
+function drawHoloMap(c,px,py){
+  const pw=14*T,ph=9*T;
+  c.fillStyle='rgba(6,10,18,.9)';c.fillRect(px,py,pw,ph);
+  c.strokeStyle='rgba(0,245,160,.3)';c.lineWidth=1;c.strokeRect(px,py,pw,ph);
+  c.font='4.5px "Press Start 2P"';c.fillStyle='rgba(0,245,160,.6)';c.fillText('PROJECT MAP',px+4,py+8);
+  const nodes=[{x:.2,y:.55},{x:.5,y:.28},{x:.5,y:.78},{x:.8,y:.55},{x:.5,y:.55}];
+  const links=[[0,4],[1,4],[2,4],[3,4],[0,1],[1,3],[2,3]];
+  const pulse=(Math.sin(time*.04)+1)*.5;
+  links.forEach(([a,b])=>{
+    const na=nodes[a],nb=nodes[b];
+    c.strokeStyle=`rgba(0,245,160,${.15+pulse*.15})`;c.lineWidth=.8;
+    c.beginPath();c.moveTo(px+4+na.x*(pw-8),py+10+na.y*(ph-14));c.lineTo(px+4+nb.x*(pw-8),py+10+nb.y*(ph-14));c.stroke();
+  });
+  nodes.forEach((n,i)=>{
+    const nx=px+4+n.x*(pw-8),ny=py+10+n.y*(ph-14),r=i===4?4:3;
+    c.fillStyle=`rgba(0,245,160,${.5+pulse*.3})`;c.beginPath();c.arc(nx,ny,r,0,Math.PI*2);c.fill();
+    c.fillStyle=`rgba(0,245,160,${.12+pulse*.08})`;c.beginPath();c.arc(nx,ny,r+2+pulse*2,0,Math.PI*2);c.fill();
+  });
+  const lbs=['R&D','DEV','AUTO','STR','HUB'];
+  nodes.forEach((n,i)=>{
+    c.font='4px sans-serif';c.fillStyle='rgba(0,245,160,.5)';
+    c.fillText(lbs[i],px+4+n.x*(pw-8)-6,py+10+n.y*(ph-14)-5);
+  });
+}
+
+function drawActivityTicker(c,px,py){
+  const sw=20*T;
+  c.fillStyle='rgba(6,10,18,.85)';c.fillRect(px,py,sw,7);
+  const msgs=['TEAM ACTIVE — 9/9 AGENTS ONLINE','ALL SYSTEMS OPERATIONAL','3 MISSIONS RUNNING','DEV SQUAD LIVE'];
+  const msg=msgs[Math.floor(time*.004)%msgs.length];
+  c.font='4px "Press Start 2P"';c.fillStyle='rgba(245,200,66,.6)';
+  const sp=(time*1.4)%sw;
+  c.fillText(msg,px+sw-sp,py+5);
+}
+
+function drawStickyNotes(c,px,py){
+  const sc2=['rgba(255,217,61,.8)','rgba(255,150,100,.8)','rgba(150,220,150,.8)','rgba(150,180,255,.8)'];
+  for(let i=0;i<4;i++){
+    const sx=px+(i%2)*24,sy=py+Math.floor(i/2)*24;
+    c.fillStyle=sc2[i];c.fillRect(sx,sy,20,20);
+    c.fillStyle='rgba(0,0,0,.3)';c.font='4px sans-serif';
+    c.fillText(['REVIEW','DEPLOY','TEST','PLAN'][i],sx+2,sy+10);
+    c.fillRect(sx+2,sy+13,12,1);c.fillRect(sx+2,sy+16,8,1);
+  }
+}
+
+function drawIdeaIcons(c,px,py){
+  [['💡',0,0],['⭐',22,18],['🎨',44,6],['✨',12,34]].forEach(([em,ox,oy],i)=>{
+    const fy=Math.sin(time*.04+i*1.5)*4;
+    c.globalAlpha=.5+Math.sin(time*.03+i)*.22;
+    c.font='11px sans-serif';c.fillText(em,px+ox,py+oy+fy);
+  });
+  c.globalAlpha=1;
+}
+
+function drawSketchScreen2(c,px,py){
+  const sw=10*T,sh=8*T;
+  c.fillStyle='rgba(20,8,0,.9)';c.fillRect(px,py,sw,sh);
+  c.strokeStyle='rgba(251,191,36,.3)';c.lineWidth=1;c.strokeRect(px,py,sw,sh);
+  drawSketchScreen(c,px+4,py+4,sw-8,sh-8);
+}
+
+function drawCoffee(c){
+  const px=COFFEE.x,py=COFFEE.y;
+  c.fillStyle='#1a2535';c.fillRect(px,py,24,24);
+  c.strokeStyle='rgba(0,212,255,.2)';c.lineWidth=1;c.strokeRect(px,py,24,24);
+  c.fillStyle='#c0392b';c.fillRect(px+2,py+2,20,14);
+  c.fillStyle='rgba(255,255,255,.1)';c.fillRect(px+3,py+3,6,6);
+  c.fillStyle='#1a1a1a';c.fillRect(px+9,py+16,6,7);
+  c.fillStyle='rgba(80,40,10,.9)';c.fillRect(px+10,py+17,4,4);
+  const sp=Math.sin(time*.08);
+  c.fillStyle=`rgba(220,220,220,${.3+sp*.1})`;
+  c.fillRect(px+9,py-4+sp,2,3);c.fillRect(px+14,py-6+sp,2,4);
+  c.font='4.5px "Press Start 2P"';c.fillStyle='rgba(255,255,255,.28)';c.fillText('COFFEE',px+1,py+11);
+}
+
+function drawMug(c,x,y,col){
+  c.fillStyle='#e8e8e8';c.fillRect(x,y,6,7);
+  c.fillStyle=hx(col,.6);c.fillRect(x+1,y+1,4,4);
+  c.strokeStyle='#bbb';c.lineWidth=.5;
+  c.beginPath();c.arc(x+7,y+3,2,-.5,.5);c.stroke();
+}
+
+function drawTablet(c,x,y,col){
+  c.fillStyle='#111';c.fillRect(x,y,8,11);
+  c.strokeStyle=hx(col,.4);c.lineWidth=.5;c.strokeRect(x,y,8,11);
+  c.fillStyle=hx(col,.15);c.fillRect(x+1,y+1,6,8);
+  c.fillStyle=hx(col,.4);c.fillRect(x+2,y+3,4,1);c.fillRect(x+2,y+5,3,1);c.fillRect(x+2,y+7,4,1);
+}
+
+function drawSticky(c,x,y,idx){
+  const sc2=['rgba(255,217,61,.75)','rgba(255,150,100,.75)','rgba(150,220,150,.75)','rgba(150,180,255,.75)'];
+  c.fillStyle=sc2[idx%4];c.fillRect(x,y,12,10);
+  c.fillStyle='rgba(0,0,0,.3)';c.font='4px sans-serif';
+  c.fillText(['TODO','ASAP','IDEA','NOTE'][idx%4],x+1,y+6);
+}
+
+function drawBookshelf(c,px,py,col){
+  c.fillStyle='#0e1620';c.fillRect(px,py,4*T,3*T);
+  c.strokeStyle=hx(col,.2);c.lineWidth=.5;c.strokeRect(px,py,4*T,3*T);
+  const bc=['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#e67e22','#1abc9c','#e74c3c'];
+  for(let b=0;b<8;b++){
+    const bh=20+Math.sin(b*1.4)*6;c.fillStyle=bc[b];c.fillRect(px+3+b*7,py+3*T-bh-2,5,bh);
+    c.fillStyle='rgba(255,255,255,.1)';c.fillRect(px+4+b*7,py+3*T-bh-2,1,bh);
+  }
+}
+
+function drawTrophy(c,x,y){
+  c.fillStyle='rgba(245,200,66,.8)';c.fillRect(x,y-8,8,8);
+  c.fillStyle='rgba(245,200,66,.5)';c.fillRect(x+2,y,4,4);
+  c.fillStyle='rgba(245,200,66,.6)';c.fillRect(x-1,y+4,10,2);
+  // glow
+  c.fillStyle='rgba(245,200,66,.08)';c.beginPath();c.arc(x+4,y,8,0,Math.PI*2);c.fill();
+}
+
+function drawPlants(c){
+  [[3,3],[27,3],[3,22],[27,22],[31,3],[31,18],[49,3],[49,18],[65,3],[65,16],[79,3],[79,50],[3,40],[27,40],[57,30],[77,30]].forEach((p,i)=>{
+    const px=p[0]*T,py=p[1]*T,wv=Math.sin(time*.022+i*.8)*.5;
+    c.fillStyle='#7a3c1a';c.fillRect(px+2,py+8,9,7);
+    c.fillStyle='#5a2c12';c.fillRect(px+3,py+9,7,5);
+    c.strokeStyle='#1a5c1a';c.lineWidth=1.5;
+    c.beginPath();c.moveTo(px+6,py+8);c.lineTo(px+6+wv,py+3);c.stroke();
+    c.fillStyle='#1a5c1a';c.beginPath();c.ellipse(px+4+wv,py+4,5,3,-.3+wv*.1,0,Math.PI*2);c.fill();
+    c.fillStyle='#2d8c2d';c.beginPath();c.ellipse(px+8+wv,py+2,4,3,.3+wv*.1,0,Math.PI*2);c.fill();
+    c.fillStyle='#3aa03a';c.beginPath();c.ellipse(px+6+wv,py,3,2,0,0,Math.PI*2);c.fill();
+  });
+}
+
+function drawLights(c){
+  for(let lx=T*8;lx<W-T*8;lx+=T*10){
+    const fl=Math.sin(time*.03+lx)>.96?.08:.28;
+    c.fillStyle=`rgba(0,212,255,${fl})`;c.fillRect(lx,T+2,T*3,2);
+    const g=c.createRadialGradient(lx+T*1.5,T+3,0,lx+T*1.5,T+3,T*4);
+    g.addColorStop(0,`rgba(0,212,255,${fl*.18})`);g.addColorStop(1,'rgba(0,212,255,0)');
+    c.fillStyle=g;c.fillRect(lx-T,T,T*5,T*5);
+  }
+  // director golden lights
+  for(let gy=T*32;gy<T*47;gy+=T*6){
+    const g2=c.createRadialGradient(T*59,gy,0,T*59,gy,T*4);
+    g2.addColorStop(0,'rgba(245,200,66,.07)');g2.addColorStop(1,'rgba(245,200,66,0)');
+    c.fillStyle=g2;c.fillRect(T*57,gy-T*2,T*8,T*6);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  BEHAVIOR  (enhanced: director visits employees)
+// ══════════════════════════════════════════════════════════════
+// Director visit system
+let dirVisitTimer = 800 + Math.random()*600;
+let dirVisiting = null; // employee being visited
+
+function updateEmp(e,dt){
+  e.stTimer-=dt;e.fTimer+=dt;
+  if(e.think>0)e.think-=dt;
+  if(e.state==='walking'){if(e.fTimer>7){e.frame=(e.frame+1)%4;e.fTimer=0;}}
+  else{if(e.fTimer>18){e.frame=(e.frame+1)%2;e.fTimer=0;}}
+  if(e.mActive){e.mProg+=.0015*dt;e.state='typing';return;}
+  if(e.state==='walking'){
+    const dx=e.tx-e.x,dy=e.ty-e.y,d=Math.sqrt(dx*dx+dy*dy);
+    if(d<2){
+      e.x=e.tx;e.y=e.ty;e.state='idle';e.stTimer=50+Math.random()*120;
+      // if director just arrived at an employee, pause and "talk"
+      if(e.isDir && dirVisiting){
+        e.state='idle'; e.stTimer=120+Math.random()*80;
+        dirVisiting.state='idle'; dirVisiting.stTimer=120+Math.random()*80;
+        addFeed(e, `checking in with ${dirVisiting.name}`);
+        showNotif(`👔 Director visiting ${dirVisiting.name}`,'#00f5a0');
+        setTimeout(()=>{
+          e.tx=e.dx*T+T/2;e.ty=e.dy*T+T/2;e.state='walking';e.stTimer=400;
+          dirVisiting=null;
+        },3500+Math.random()*2000);
+      }
+    }
+    else{const sp=e.isDir?1.1:.75;e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt;e.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?3:2):(dy>0?0:1);}
+  }
+  if(e.stTimer>0)return;
+  const r=Math.random();
+  if(r<.38){e.state='typing';e.stTimer=80+Math.random()*160;}
+  else if(r<.52){
+    const tg=ZW[e.zone];if(tg){const t=tg[Math.floor(Math.random()*tg.length)];e.tx=t.x*T+T/2;e.ty=t.y*T+T/2;}
+    e.state='walking';e.stTimer=200;
+  } else if(r<.62){e.state='stretching';e.stTimer=50+Math.random()*50;e.think=e.stTimer;}
+  else if(r<.70){
+    e.tx=COFFEE.x+14;e.ty=COFFEE.y+10;e.state='walking';e.stTimer=300;
+    setTimeout(()=>{if(!e.mActive){e.tx=e.dx*T+T/2;e.ty=e.dy*T+T/2;e.state='walking';e.stTimer=300;}},4000+Math.random()*3000);
+  } else if(r<.78&&e.isDir){
+    const dirs=[{x:46,y:20},{x:15,y:26},{x:60,y:10},{x:55,y:26}];
+    const d2=dirs[Math.floor(Math.random()*dirs.length)];e.tx=d2.x*T;e.ty=d2.y*T;
+    e.state='walking';e.stTimer=400;
+    setTimeout(()=>{e.tx=e.dx*T+T/2;e.ty=e.dy*T+T/2;e.state='walking';e.stTimer=400;},5000+Math.random()*4000);
+  } else {e.state='idle';e.stTimer=40+Math.random()*80;}
+}
+
+// Director visits a random employee periodically
+function updateDirectorVisit(dt){
+  dirVisitTimer-=dt;
+  if(dirVisitTimer>0)return;
+  dirVisitTimer=1200+Math.random()*800;
+  const dir=EMP[8];
+  if(dir.state==='walking'||dirVisiting||dir.mActive)return;
+  // pick a random non-director employee
+  const target=EMP[Math.floor(Math.random()*8)];
+  dirVisiting=target;
+  dir.tx=target.x+18; dir.ty=target.y;
+  dir.state='walking'; dir.stTimer=500;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ACTIVITY FEED
+// ══════════════════════════════════════════════════════════════
+const feedEl=document.getElementById('activity-feed');
+let feedItems=[];
+const dcol={chatgpt:'#10a37f',deepseek:'#3b82f6',claude:'#f59e0b',gemini:'#8b5cf6',manus:'#ef4444',queen:'#ec4899',perplexity:'#06b6d4',nanobanana:'#fbbf24',director:'#00f5a0'};
+function addFeed(e,act){
+  const el=document.createElement('div');el.className='feed-item';
+  el.innerHTML=`<span class="dot" style="background:${dcol[e.id]||'#00f5a0'}"></span>${e.name} — ${act}`;
+  feedEl.prepend(el);feedItems.push(el);if(feedItems.length>6)feedItems.shift().remove();
+}
+setInterval(()=>{const e=EMP[Math.floor(Math.random()*EMP.length)];addFeed(e,e.acts[Math.floor(Math.random()*e.acts.length)]);},2800);
+
+// ══════════════════════════════════════════════════════════════
+//  CLOCK
+// ══════════════════════════════════════════════════════════════
+function updateClock(){
+  const n=new Date();
+  document.getElementById('ts').textContent=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+':'+String(n.getSeconds()).padStart(2,'0');
+  document.getElementById('ds').textContent=['SUN','MON','TUE','WED','THU','FRI','SAT'][n.getDay()]+' '+String(n.getDate()).padStart(2,'0')+'/'+String(n.getMonth()+1).padStart(2,'0')+'/'+n.getFullYear();
+}
+setInterval(updateClock,1000);updateClock();
+
+// ══════════════════════════════════════════════════════════════
+//  CAMERA  — drag, wheel zoom, pinch, inertia, soft bounds
+// ══════════════════════════════════════════════════════════════
+// (all camera vars declared at top of script)
+const ZOOM_MIN=0.55,ZOOM_MAX=2.8;
+
+// Camera bounds: keeps world visible
+function clampCam(x,y,z){
+  const vw=window.innerWidth/z, vh=window.innerHeight/z;
+  // allow a little overshoot at edges (10% of world) for feel
+  const margin=0.05;
+  const minX=-W*margin, maxX=W*(1+margin)-vw;
+  const minY=-H*margin, maxY=H*(1+margin)-vh;
+  return {
+    x: Math.max(minX,Math.min(maxX,x)),
+    y: Math.max(minY,Math.min(maxY,y))
+  };
+}
+
+// Center on office (used on boot or when user resets)
+function centerCam(){
+  const cx=(W/2)-window.innerWidth/(2*zoom);
+  const cy=(H/2)-window.innerHeight/(2*zoom);
+  const c=clampCam(cx,cy,zoom);
+  rawCamX=c.x; rawCamY=c.y;
+  tCX=c.x; tCY=c.y;
+}
+
+// Show zoom indicator briefly
+function flashZoom(){
+  const zi=document.getElementById('zoom-indicator');
+  const zv=document.getElementById('zoom-val');
+  zv.textContent=Math.round(zoom*100/1.4*100)+'%';
+  zi.classList.add('show');
+  zoomIndicatorTimer=90;
+}
+
+// ── Mouse drag (desktop) ──
+canvas.addEventListener('mousedown',e=>{
+  if(e.button!==0)return;
+  const wx=e.clientX/zoom+camX,wy=e.clientY/zoom+camY;
+  // check if clicking an employee — don't start drag
+  const hit=EMP.find(em=>Math.abs(wx-em.x)<14&&Math.abs(wy-em.y)<24);
+  if(hit)return; // let click handler deal with it
+  isDragging=true; dragMoved=false;
+  dragStartX=e.clientX; dragStartY=e.clientY;
+  dragLastX=e.clientX; dragLastY=e.clientY;
+  velX=0; velY=0;
+  userNavigating=true;
+  document.body.classList.add('dragging');
+  // hide the explore hint permanently once user navigates
+  document.getElementById('explore-hint').classList.add('hidden');
+  e.preventDefault();
+},{passive:false});
+
+window.addEventListener('mousemove',e=>{
+  // parallax micro-movement (reduced when user navigates)
+  mouseX=(e.clientX-window.innerWidth/2)/window.innerWidth;
+  mouseY=(e.clientY-window.innerHeight/2)/window.innerHeight;
+
+  if(!isDragging){
+    // hover check
+    const wx=e.clientX/zoom+camX,wy=e.clientY/zoom+camY;
+    const f=EMP.find(em=>Math.abs(wx-em.x)<14&&Math.abs(wy-em.y)<24);
+    EMP.forEach(em=>em.glow=false);
+    if(f){
+      f.glow=true;canvas.style.cursor='pointer';
+      tip.textContent=f.name+' — '+f.role;
+      tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY-10)+'px';
+      tip.classList.add('visible');
+    } else {
+      canvas.style.cursor='crosshair';tip.classList.remove('visible');
+    }
+    return;
+  }
+  // drag
+  const ddx=e.clientX-dragLastX, ddy=e.clientY-dragLastY;
+  if(Math.abs(e.clientX-dragStartX)>4||Math.abs(e.clientY-dragStartY)>4) dragMoved=true;
+  // move camera in world units
+  rawCamX-=ddx/zoom; rawCamY-=ddy/zoom;
+  // accumulate inertia velocity
+  velX=lerp(velX,-ddx/zoom,.4);
+  velY=lerp(velY,-ddy/zoom,.4);
+  dragLastX=e.clientX; dragLastY=e.clientY;
+  // clamp
+  const cl=clampCam(rawCamX,rawCamY,zoom);
+  rawCamX=cl.x; rawCamY=cl.y;
+  tip.classList.remove('visible');
+  canvas.style.cursor='grabbing';
+});
+
+window.addEventListener('mouseup',e=>{
+  if(!isDragging)return;
+  isDragging=false;
+  document.body.classList.remove('dragging');
+  canvas.style.cursor='crosshair';
+  // apply inertia — will decay naturally in loop
+});
+
+// click to select (only when not dragged)
+canvas.addEventListener('click',e=>{
+  if(dragMoved){dragMoved=false;return;}
+  const wx=e.clientX/zoom+camX,wy=e.clientY/zoom+camY;
+  const f=EMP.find(em=>Math.abs(wx-em.x)<14&&Math.abs(wy-em.y)<24);
+  if(f)openCard(f,e.clientX,e.clientY);else closeCard();
+});
+
+// ── Mouse wheel zoom ──
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  userNavigating=true;
+  const delta=e.deltaY>0?-0.08:0.08;
+  const newZoom=Math.max(ZOOM_MIN,Math.min(ZOOM_MAX,targetZoom+delta));
+  // zoom toward mouse cursor
+  const wx=e.clientX/zoom+camX;
+  const wy=e.clientY/zoom+camY;
+  targetZoom=newZoom;
+  // reposition camera so the world point under cursor stays fixed
+  rawCamX=wx-e.clientX/newZoom;
+  rawCamY=wy-e.clientY/newZoom;
+  const cl=clampCam(rawCamX,rawCamY,newZoom);
+  rawCamX=cl.x; rawCamY=cl.y;
+  flashZoom();
+},{passive:false});
+
+// ── Touch: drag + pinch ──
+
+canvas.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  touchMoved=false;
+  Array.from(e.changedTouches).forEach(t=>touches[t.identifier]={x:t.clientX,y:t.clientY});
+  const ids=Object.keys(touches);
+  if(ids.length===1){
+    touchDragLast={x:touches[ids[0]].x,y:touches[ids[0]].y};
+    touchStartPos={x:touches[ids[0]].x,y:touches[ids[0]].y};
+    velX=0;velY=0;
+  } else if(ids.length===2){
+    const a=touches[ids[0]],b=touches[ids[1]];
+    pinchStartDist=Math.hypot(b.x-a.x,b.y-a.y);
+    pinchStartZoom=zoom;
+  }
+  userNavigating=true;
+},{passive:false});
+
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  Array.from(e.changedTouches).forEach(t=>touches[t.identifier]={x:t.clientX,y:t.clientY});
+  const ids=Object.keys(touches);
+  if(ids.length===1){
+    const cur=touches[ids[0]];
+    const ddx=cur.x-touchDragLast.x, ddy=cur.y-touchDragLast.y;
+    if(Math.abs(cur.x-touchStartPos.x)>6||Math.abs(cur.y-touchStartPos.y)>6) touchMoved=true;
+    rawCamX-=ddx/zoom; rawCamY-=ddy/zoom;
+    velX=lerp(velX,-ddx/zoom,.4); velY=lerp(velY,-ddy/zoom,.4);
+    const cl=clampCam(rawCamX,rawCamY,zoom);
+    rawCamX=cl.x; rawCamY=cl.y;
+    touchDragLast={x:cur.x,y:cur.y};
+  } else if(ids.length===2){
+    const a=touches[ids[0]],b=touches[ids[1]];
+    const dist=Math.hypot(b.x-a.x,b.y-a.y);
+    const newZoom=Math.max(ZOOM_MIN,Math.min(ZOOM_MAX,pinchStartZoom*(dist/pinchStartDist)));
+    // zoom toward pinch midpoint
+    const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    const wx=mx/zoom+camX, wy=my/zoom+camY;
+    targetZoom=newZoom;
+    rawCamX=wx-mx/newZoom; rawCamY=wy-my/newZoom;
+    const cl=clampCam(rawCamX,rawCamY,newZoom);
+    rawCamX=cl.x; rawCamY=cl.y;
+    flashZoom(); touchMoved=true;
+  }
+},{passive:false});
+
+canvas.addEventListener('touchend',e=>{
+  Array.from(e.changedTouches).forEach(t=>delete touches[t.identifier]);
+  if(!touchMoved && e.changedTouches.length===1){
+    const t=e.changedTouches[0];
+    const wx=t.clientX/zoom+camX,wy=t.clientY/zoom+camY;
+    const f=EMP.find(em=>Math.abs(wx-em.x)<16&&Math.abs(wy-em.y)<26);
+    if(f)openCard(f,t.clientX,t.clientY);else closeCard();
+  }
+},{passive:false});
+
+// ── Minimap ──
+const mmCanvas=document.getElementById('mm-canvas');
+const mmCtx=mmCanvas.getContext('2d');
+const MM_W=200,MM_H=124;
+
+function drawMinimap(){
+  const c=mmCtx;
+  const sx=MM_W/W, sy=MM_H/H;
+  c.clearRect(0,0,MM_W,MM_H);
+  // floor
+  c.fillStyle='#0d1120';c.fillRect(0,0,MM_W,MM_H);
+  // zones
+  [{x:2,y:2,w:28,h:20,col:'#3b82f6'},{x:2,y:24,w:28,h:20,col:'#10a37f'},
+   {x:32,y:2,w:18,h:16,col:'#ef4444'},{x:50,y:2,w:18,h:16,col:'#ec4899'},
+   {x:66,y:16,w:14,h:14,col:'#fbbf24'},{x:58,y:30,w:20,h:18,col:'#00f5a0'}
+  ].forEach(z=>{
+    c.fillStyle=z.col+'22';c.fillRect(z.x*T*sx,z.y*T*sy,z.w*T*sx,z.h*T*sy);
+    c.strokeStyle=z.col+'66';c.lineWidth=.5;c.strokeRect(z.x*T*sx,z.y*T*sy,z.w*T*sx,z.h*T*sy);
+  });
+  // employees as dots
+  EMP.forEach(e=>{
+    c.fillStyle=e.color;c.beginPath();c.arc(e.x*sx,e.y*sy,e.isDir?2.5:1.8,0,Math.PI*2);c.fill();
+  });
+  // viewport rect
+  const vx=camX*sx, vy=camY*sy;
+  const vw=(window.innerWidth/zoom)*sx, vh=(window.innerHeight/zoom)*sy;
+  c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=1;
+  c.strokeRect(vx,vy,vw,vh);
+  c.fillStyle='rgba(255,255,255,.05)';c.fillRect(vx,vy,vw,vh);
+}
+
+// minimap click to jump camera
+mmCanvas.addEventListener('click',e=>{
+  const rect=mmCanvas.getBoundingClientRect();
+  const px=(e.clientX-rect.left)/rect.width, py=(e.clientY-rect.top)/rect.height;
+  rawCamX=px*W - window.innerWidth/(2*zoom);
+  rawCamY=py*H - window.innerHeight/(2*zoom);
+  const cl=clampCam(rawCamX,rawCamY,zoom);
+  rawCamX=cl.x;rawCamY=cl.y;
+  userNavigating=true;
+});
+
+// ── notification system ──
+function showNotif(msg,color='#00f5a0'){
+  const c=document.getElementById('notif-container');
+  const el=document.createElement('div');
+  el.className='notif';
+  el.style.borderColor=color+'55';
+  el.style.color=color;
+  el.textContent=msg;
+  c.appendChild(el);
+  setTimeout(()=>el.remove(),4000);
+}
+
+// periodic ambient notifications
+const NOTIF_MSGS=[
+  ['💾 DeepSeek completed analysis','#3b82f6'],
+  ['⚡ New automation pipeline ready','#ef4444'],
+  ['🎨 NanoBanana design iteration done','#fbbf24'],
+  ['🔍 Perplexity found 12 sources','#06b6d4'],
+  ['✅ Claude report finalized','#f59e0b'],
+  ['🤖 ChatGPT article published','#10a37f'],
+  ['🧠 Gemini multimodal task complete','#8b5cf6'],
+  ['♟ Queen updated strategy roadmap','#ec4899'],
+];
+let notifIdx=0;
+setInterval(()=>{
+  const nm=NOTIF_MSGS[notifIdx%NOTIF_MSGS.length]; notifIdx++;
+  showNotif(nm[0],nm[1]);
+},14000);
+
+// ── In-world Dev Squad logo ──
+function drawOfficeWallLogo(c){
+  // Centered on the hallway wall between zones
+  const lx=38*T, ly=21*T;
+  const pulse=.6+Math.sin(time*.03)*.25;
+  // background glow
+  const g=c.createRadialGradient(lx,ly,0,lx,ly,5*T);
+  g.addColorStop(0,`rgba(0,245,160,${pulse*.12})`);
+  g.addColorStop(1,'rgba(0,245,160,0)');
+  c.fillStyle=g;c.fillRect(lx-5*T,ly-3*T,10*T,6*T);
+  // panel background
+  c.fillStyle=`rgba(7,9,26,${.85})`;
+  c.fillRect(lx-4*T,ly-T*1.5,8*T,T*3);
+  c.strokeStyle=`rgba(0,245,160,${pulse*.7})`;c.lineWidth=1.5;
+  c.strokeRect(lx-4*T,ly-T*1.5,8*T,T*3);
+  // corner brackets
+  const blen=8;
+  [[lx-4*T,ly-T*1.5],[lx+4*T-1,ly-T*1.5],[lx-4*T,ly+T*1.5-1],[lx+4*T-1,ly+T*1.5-1]].forEach(([bx,by],i)=>{
+    c.strokeStyle=`rgba(0,245,160,${pulse})`;c.lineWidth=2;
+    const dx2=i%2===0?blen:-blen, dy2=i<2?blen:-blen;
+    c.beginPath();c.moveTo(bx,by+dy2*.6);c.lineTo(bx,by);c.lineTo(bx+dx2*.6,by);c.stroke();
+  });
+  // text
+  c.font=`bold ${T*.9}px "Press Start 2P"`;
+  c.textAlign='center';
+  c.fillStyle=`rgba(0,245,160,${pulse})`;
+  c.shadowColor='#00f5a0';c.shadowBlur=8*pulse;
+  c.fillText('DEV SQUAD',lx,ly+3);
+  c.font=`${T*.45}px "Press Start 2P"`;
+  c.fillStyle=`rgba(0,212,255,${pulse*.7})`;
+  c.shadowBlur=4*pulse;
+  c.fillText('AI WORKFORCE',lx,ly+T*.9+3);
+  c.shadowBlur=0;c.textAlign='left';
+}
+
+// ── Floor light reflections ──
+function drawFloorReflections(c){
+  // Soft neon reflections on floor from overhead lights
+  for(let lx=T*8;lx<W-T*8;lx+=T*10){
+    const fl=Math.sin(time*.03+lx)>.96?.04:.12;
+    const gy=c.createLinearGradient(lx+T*1.5,T*6,lx+T*1.5,T*12);
+    gy.addColorStop(0,`rgba(0,212,255,${fl*.6})`);
+    gy.addColorStop(1,'rgba(0,212,255,0)');
+    c.fillStyle=gy;c.fillRect(lx,T*5,T*3,T*8);
+  }
+  // zone-colored floor glow near walls
+  [{x:2,y:20,w:28,col:'#3b82f6'},{x:2,y:40,w:28,col:'#10a37f'},
+   {x:32,y:16,w:18,col:'#ef4444'},{x:50,y:16,w:18,col:'#ec4899'},
+   {x:66,y:28,w:14,col:'#fbbf24'},{x:58,y:46,w:20,col:'#00f5a0'}
+  ].forEach(z=>{
+    const gy2=c.createLinearGradient(z.x*T,z.y*T,z.x*T,(z.y+2)*T);
+    gy2.addColorStop(0,hx(z.col,.06));gy2.addColorStop(1,'rgba(0,0,0,0)');
+    c.fillStyle=gy2;c.fillRect(z.x*T,z.y*T,z.w*T,2*T);
+  });
+}
+
+// ── Floating data particles near screens ──
+function spawnScreenParticles(){
+  // Each typing employee occasionally emits data particles
+  EMP.forEach(e=>{
+    if(e.state==='typing'&&Math.random()<.015){
+      const cols=['rgba(0,245,160,.6)','rgba(0,212,255,.6)','rgba(251,191,36,.4)','rgba(139,92,246,.5)'];
+      spawnP(e.x+(Math.random()-0.5)*20,e.y-20,cols[Math.floor(Math.random()*cols.length)]);
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  HOVER (tooltip only — click handled in camera section)
+// ══════════════════════════════════════════════════════════════
+// Note: mousemove hover + click are handled in the camera section above
+
+function drawAvatarCard(e){
+  const ac=document.getElementById('card-avatar'),ax=ac.getContext('2d');
+  ax.clearRect(0,0,42,42);ax.save();ax.translate(21,36);
+  ax.fillStyle=e.pc;ax.fillRect(-4,8,8,7);
+  ax.fillStyle=e.sc;ax.fillRect(-5,1,10,8);
+  ax.fillStyle=SKIN[e.skin];ax.fillRect(-4,-12,8,10);
+  ax.fillStyle=e.hc;ax.fillRect(-4,-12,8,3);ax.fillRect(-5,-12,2,6);
+  ax.fillStyle='#111';ax.fillRect(-2,-7,2,2);ax.fillRect(1,-7,2,2);
+  ax.fillStyle=e.color;ax.beginPath();ax.arc(0,-18,5,0,Math.PI*2);ax.fill();
+  ax.restore();
+}
+
+function openCard(e,cx,cy){
+  drawAvatarCard(e);
+  document.getElementById('cname').textContent=e.name;
+  document.getElementById('crole').textContent=e.role;
+  document.getElementById('cdesc').textContent=e.desc;
+  document.getElementById('cstat').textContent=e.status;
+
+  const card=document.getElementById('emp-card');
+  const vw=window.innerWidth, vh=window.innerHeight;
+  const isMobile=vw<=600;
+
+  // On mobile, center the card horizontally and pin it to a safe vertical position
+  if(isMobile){
+    // card width = min(256, 90vw)
+    const cardW=Math.min(256, vw*0.9);
+    const cardMaxH=vh*0.65;
+    card.style.width=cardW+'px';
+    card.style.left=Math.round((vw-cardW)/2)+'px';
+    // position in upper-center area, leaving room for bottom UI
+    // if tap was in bottom half → show card in top third; else show in middle
+    const safeTop = cy>vh*0.5 ? Math.max(12, vh*0.08) : Math.max(12, cy-cardMaxH*0.5);
+    card.style.top=Math.min(safeTop, vh-cardMaxH-12)+'px';
+    card.style.right='auto';
+  } else {
+    // Desktop: smart edge detection
+    // Reset any mobile-set width so desktop uses the CSS default
+    card.style.width='';
+
+    // Measure card dimensions (or use estimates before first paint)
+    const cardW=card.offsetWidth||256;
+    const cardH=card.offsetHeight||300;
+
+    const MARGIN=12;
+    let x,y;
+
+    // Horizontal: prefer right of tap, flip left if it overflows
+    if(cx+MARGIN+cardW+MARGIN <= vw){
+      x=cx+MARGIN;               // right of tap
+    } else if(cx-MARGIN-cardW >= 0){
+      x=cx-MARGIN-cardW;         // left of tap
+    } else {
+      x=MARGIN;                  // fallback: left edge + margin
+    }
+
+    // Vertical: prefer above character, align to tap, clamp to viewport
+    y=cy-60;
+    if(y+cardH+MARGIN > vh) y=vh-cardH-MARGIN;
+    if(y<MARGIN) y=MARGIN;
+
+    // Final clamp — never let any edge escape viewport
+    x=Math.max(MARGIN, Math.min(x, vw-cardW-MARGIN));
+    y=Math.max(MARGIN, Math.min(y, vh-MARGIN));
+
+    card.style.left=x+'px';
+    card.style.top=y+'px';
+    card.style.right='auto';
+  }
+
+  card.classList.add('visible');
+  playClick();
+}
+function closeCard(){document.getElementById('emp-card').classList.remove('visible');}
+
+// ══════════════════════════════════════════════════════════════
+//  MISSION
+// ══════════════════════════════════════════════════════════════
+function openMission(){
+  const t=I18N[lang];
+  document.querySelector('#mission-panel h2').textContent=t.mH;
+  document.getElementById('lbl-task').textContent=t.lTask;
+  document.getElementById('lbl-agent').textContent=t.lAgent;
+  document.getElementById('mission-launch').textContent=t.lLaunch;
+  const tg=document.getElementById('mission-tasks');tg.innerHTML='';
+  t.missions.forEach(m=>{
+    const btn=document.createElement('button');btn.className='mission-opt';btn.textContent=m.l;
+    btn.onclick=()=>{document.querySelectorAll('.mission-opt').forEach(b=>b.classList.remove('selected'));btn.classList.add('selected');selMis=m;};
+    tg.appendChild(btn);
+  });
+  const ag=document.getElementById('mission-agents');ag.innerHTML='';
+  EMP.filter(e=>!e.isDir).forEach(e=>{
+    const btn=document.createElement('button');btn.className='agent-opt';btn.textContent=e.name;
+    btn.style.borderColor=hx(e.color,.28);
+    btn.onclick=()=>{document.querySelectorAll('.agent-opt').forEach(b=>b.classList.remove('selected'));btn.classList.add('selected');selAgent=e;};
+    ag.appendChild(btn);
+  });
+  selMis=null;selAgent=null;
+  document.getElementById('mission-panel').classList.add('visible');
+}
+function closeMission(){document.getElementById('mission-panel').classList.remove('visible');}
+function launchMission(){
+  const t=I18N[lang];
+  if(!selMis||!selAgent){const btn=document.getElementById('mission-launch');btn.textContent=t.mErr;setTimeout(()=>btn.textContent=t.lLaunch,1600);return;}
+  const e=selAgent,m=selMis;closeMission();e.mActive=true;e.mProg=0;e.state='typing';
+  const ov=document.getElementById('progress-overlay');
+  const box=document.createElement('div');box.className='mission-progress';
+  box.innerHTML=`<div class="progress-title">${e.name}<br>${m.l}</div><div class="progress-bar-bg"><div class="progress-bar-fill" id="pb-${e.id}"></div></div>`;
+  ov.appendChild(box);addFeed(e,`executing: ${m.l}`);playMissionStart();
+  const iv=setInterval(()=>{
+    const fill=document.getElementById(`pb-${e.id}`);
+    if(!fill){clearInterval(iv);return;}
+    fill.style.width=(e.mProg*100)+'%';
+    if(e.mProg>=1){clearInterval(iv);box.innerHTML=`<div class="progress-title">${e.name}</div><div class="progress-complete">${t.mDone}</div>`;addFeed(e,`completed: ${m.l}`);playSuccess();setTimeout(()=>box.remove(),3000);}
+  },50);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  LANGUAGE
+// ══════════════════════════════════════════════════════════════
+function toggleLang(){
+  lang=lang==='en'?'ar':'en';
+  document.getElementById('lang-btn').textContent=lang==='en'?'عربي':'EN';
+  document.documentElement.setAttribute('dir',lang==='ar'?'rtl':'ltr');
+  const t=I18N[lang];
+  document.getElementById('feed-title').textContent=t.feedTitle;
+  document.getElementById('mission-btn').textContent=t.mBtn;
+  document.querySelectorAll('#nav a').forEach((a,i)=>{a.textContent=t.nav[i];});
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PAGES
+// ══════════════════════════════════════════════════════════════
+function showPage(page){
+  document.querySelectorAll('#nav a').forEach((a,i)=>{a.classList.toggle('active',['home','services','projects','about','contact'][i]===page);});
+  const ov=document.getElementById('page-overlay'),cb=document.getElementById('page-close');
+  if(page==='home'){ov.classList.remove('visible');cb.style.display='none';}
+  else{ov.innerHTML=I18N[lang].pages[page]||'';ov.classList.add('visible');cb.style.display='block';}
+  closeMobileNav();playClick();
+}
+function toggleMobileNav(){
+  mobNav=!mobNav;
+  const nav=document.getElementById('nav');
+  nav.classList.toggle('mob-open',mobNav);
+  nav.style.display=mobNav?'flex':'none';
+  if(window.innerWidth>600)nav.style.display='flex';
+}
+function closeMobileNav(){
+  mobNav=false;
+  const nav=document.getElementById('nav');
+  nav.classList.remove('mob-open');
+  if(window.innerWidth<=600)nav.style.display='none';
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SOUND
+// ══════════════════════════════════════════════════════════════
+function initAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();}
+function beep(f,d,type='sine',v=.08){
+  if(!soundOn||!audioCtx)return;
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.connect(g);g.connect(audioCtx.destination);o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(v,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+d);
+  o.start();o.stop(audioCtx.currentTime+d);
+}
+function playClick(){beep(880,.05,'square',.07);}
+function playMissionStart(){beep(440,.1);setTimeout(()=>beep(660,.1),100);setTimeout(()=>beep(880,.15),200);}
+function playSuccess(){[440,550,660,880].forEach((f,i)=>setTimeout(()=>beep(f,.12,'sine',.11),i*80));}
+setInterval(()=>{if(soundOn){const t2=EMP.filter(e=>e.state==='typing');if(t2.length&&Math.random()<.35)beep(180+Math.random()*80,.025,'square',.025);}},140);
+function toggleSound(){
+  initAudio();soundOn=!soundOn;
+  const b=document.getElementById('sound-btn');b.textContent=soundOn?'♪ SFX ON':'♪ SFX OFF';b.classList.toggle('on',soundOn);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  MAIN LOOP  (v3 — enhanced camera + immersion)
+// ══════════════════════════════════════════════════════════════
+function loop(ts){
+  const dt=Math.min((ts-lastTime)/16,3);lastTime=ts;time++;
+  codeScroll+=.015*dt;termScroll+=.008*dt;
+
+  // ── Smooth zoom ──
+  zoom=lerp(zoom,targetZoom,.12);
+
+  // ── Inertia decay ──
+  if(!isDragging){
+    velX*=.88; velY*=.88;
+    rawCamX+=velX*dt; rawCamY+=velY*dt;
+    const cl=clampCam(rawCamX,rawCamY,zoom);
+    rawCamX=cl.x; rawCamY=cl.y;
+  }
+
+  // ── Micro parallax (only when user hasn't taken over) ──
+  const microX = userNavigating ? 0 : mouseX*22/zoom;
+  const microY = userNavigating ? 0 : mouseY*14/zoom;
+
+  // ── Final camera target ──
+  if(!userNavigating){
+    // boot: center the office
+    const cx=(W/2)-window.innerWidth/(2*zoom);
+    const cy=(H/2)-window.innerHeight/(2*zoom);
+    const cl=clampCam(cx+microX,cy+microY,zoom);
+    rawCamX=lerp(rawCamX,cl.x,.04);
+    rawCamY=lerp(rawCamY,cl.y,.04);
+  }
+
+  // Smooth camera to raw target
+  camX=lerp(camX,rawCamX,.14);
+  camY=lerp(camY,rawCamY,.14);
+
+  // ── Zoom indicator fade ──
+  if(zoomIndicatorTimer>0){
+    zoomIndicatorTimer-=dt;
+    if(zoomIndicatorTimer<=0) document.getElementById('zoom-indicator').classList.remove('show');
+  }
+
+  // ── Clear ──
+  ctx.fillStyle='#06091a';ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // ── Draw world ──
+  drawOffice();
+
+  // ── Update ──
+  EMP.forEach(e=>updateEmp(e,dt));
+  updateDirectorVisit(dt);
+  spawnDust();
+  spawnScreenParticles();
+
+  // ── Minimap ──
+  drawMinimap();
+
+  requestAnimationFrame(loop);
+}
+
+// Patch drawOffice to include wall logo + floor reflections
+const _drawOfficeOrig = drawOffice;
+drawOffice = function(){
+  const c=ctx;c.save();c.translate(-camX*zoom,-camY*zoom);c.scale(zoom,zoom);
+  // floor
+  c.fillStyle='#0d1120';c.fillRect(0,0,W,H);
+  // animated grid
+  const ga=.022+Math.sin(time*.02)*.01;
+  c.strokeStyle=`rgba(0,212,255,${ga})`;c.lineWidth=.5;
+  for(let x=0;x<W;x+=T){c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
+  for(let y=0;y<H;y+=T){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();}
+  // zones
+  drawZone(c,2,2,28,20,'rgba(26,38,76,.8)','#3b82f6','RESEARCH');
+  drawZone(c,2,24,28,20,'rgba(16,38,30,.8)','#10a37f','DEVELOPMENT');
+  drawZone(c,32,2,18,16,'rgba(46,16,50,.8)','#ef4444','AUTOMATION');
+  drawZone(c,50,2,18,16,'rgba(46,40,16,.8)','#ec4899','STRATEGY');
+  drawZone(c,66,16,14,14,'rgba(46,16,28,.8)','#fbbf24','CREATIVE');
+  drawDirZone(c);
+  drawGlassWalls(c);
+  c.strokeStyle='rgba(0,245,160,.18)';c.lineWidth=2;c.strokeRect(T,T,W-T*2,H-T*2);
+  // floor reflections BELOW furniture
+  drawFloorReflections(c);
+  // furniture per zone
+  drawResearch(c);drawDevelopment(c);drawAutomation(c);drawStrategy(c);drawCreative(c);drawDirector(c);
+  // wall logo in hallway
+  drawOfficeWallLogo(c);
+  // shared
+  drawCoffee(c);drawPlants(c);drawLights(c);
+  drawParticles(c);
+  EMP.forEach(e=>{drawChar(c,e,e.x,e.y);drawTag(c,e,e.x,e.y);});
+  c.restore();
+};
+
+// ── Global refs needed before camera section ──
+const tip=document.getElementById('tooltip');
+
+// Boot
+if(window.innerWidth<=600)document.getElementById('nav').style.display='none';
+addFeed(EMP[0],'system boot — all agents online');
+addFeed(EMP[8],'office simulation v3.0 initialized');
+showNotif('🚀 Dev Squad Office loaded — explore freely!','#00f5a0');
+centerCam();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
